@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# aura-os-mouse — selecting text copies it; the mouse copies, pastes, presses Enter.
+#
+#   aura-os-mouse watch   run from sway: every selection goes to the clipboard
+#   aura-os-mouse store   (internal) copy stdin to the clipboard
+#   aura-os-mouse smart   text selected: copied, nothing to do; else paste
+#   aura-os-mouse enter   press Enter in the focused window
+set -euo pipefail
+
+live="${XDG_RUNTIME_DIR:-/tmp}/aura-selection-live"
+
+# Apps keep the primary buffer after a click drops the selection, so the only
+# sign that nothing is selected any more is the left press itself.
+hear_clicks() {
+    stdbuf -oL libinput debug-events --enable-tap |
+        grep --line-buffered -E 'POINTER_BUTTON.*BTN_LEFT.* pressed' |
+        while read -r _; do rm -f "$live"; done
+}
+
+# Without the lead-in wtype sometimes loses the key (2 of 80 measured).
+press() { wtype -s 20 "$@"; }
+
+# By process, not app_id: aura-edit and friends are terminals with their own id.
+paste() {
+    local pid
+    pid="$(swaymsg -t get_tree | jq '.. | objects | select(.focused == true) | .pid')"
+    case "$(ps -o comm= -p "$pid" 2>/dev/null || true)" in
+        aura-termd|aura-term|foot) press -M ctrl -M shift -k v -m shift -m ctrl ;;
+        *) press -M ctrl -k v -m ctrl ;;
+    esac
+}
+
+case "${1:-}" in
+    watch)
+        trap 'kill 0' EXIT
+        wl-paste --primary --type text --watch "$0" store &
+        hear_clicks &
+        wait -n
+        ;;
+    store)
+        # sensitive = a password manager's hint: never put that in the history
+        [[ ${CLIPBOARD_STATE:-data} == data ]] || { rm -f "$live"; exit 0; }
+        text="$(cat)"
+        [[ -n $text ]] || exit 0
+        printf '%s' "$text" | wl-copy
+        touch "$live"
+        ;;
+    smart)
+        if [[ -e $live ]]; then rm -f "$live"; else paste; fi
+        ;;
+    enter) press -k Return ;;
+    *) sed -n '4,7p' "$0" >&2; exit 2 ;;
+esac

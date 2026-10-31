@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Tests aura-os-mouse in a private headless sway: nothing reaches the live session.
+set -euo pipefail
+
+mouse="$(dirname "$(readlink -f "$0")")/../bin/aura-os-mouse"
+dir="$(mktemp -d)"
+export XDG_RUNTIME_DIR="$dir" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+unset WAYLAND_DISPLAY SWAYSOCK DISPLAY
+printf 'xwayland disable\n' > "$dir/sway.conf"
+# The real button lines, pointed at this checkout.
+grep -E '^bindsym --whole-window button[29] ' "$(dirname "$mouse")/../config/sway/config.d/20-mouse.conf" |
+    sed "s|\$HOME/.local/bin/aura-os-mouse|$mouse|" >> "$dir/sway.conf"
+sway -c "$dir/sway.conf" >"$dir/sway.log" 2>&1 &
+sway_pid=$!
+trap 'kill "$sway_pid" 2>/dev/null || true; rm -rf "$dir"' EXIT
+
+for _ in $(seq 50); do
+    [[ -S $dir/wayland-1 ]] && break
+    sleep 0.1
+done
+export WAYLAND_DISPLAY=wayland-1
+export SWAYSOCK="$(ls "$dir"/sway-ipc.*.sock)"
+
+fails=0
+check() {
+    if [[ $2 == "$3" ]]; then echo "ok   $1"
+    else echo "FAIL $1: wanted '$2', got '$3'"; fails=$((fails + 1)); fi
+}
+live="$dir/aura-selection-live"
+
+# Only the selection half: the click half needs a real mouse.
+wl-paste --primary --type text --watch "$mouse" store &
+sleep 0.3
+
+wl-copy --primary 'picked text'
+for _ in $(seq 50); do
+    [[ -e $live ]] && break
+    sleep 0.1
+done
+check 'selecting copies to the clipboard' 'picked text' "$(wl-paste -n)"
+check 'a selection counts as live' yes "$([[ -e $live ]] && echo yes || echo no)"
+
+printf 'hunter2' | CLIPBOARD_STATE=sensitive "$mouse" store
+check 'sensitive text stays out of the clipboard' 'picked text' "$(wl-paste -n)"
+check 'sensitive text ends the live selection' no "$([[ -e $live ]] && echo yes || echo no)"
+
+touch "$live"
+printf '' | "$mouse" store
+check 'an empty selection keeps the clipboard' 'picked text' "$(wl-paste -n)"
+
+out="$dir/typed"
+foot --config=/dev/null sh -c "cat > '$out'" &
+for _ in $(seq 100); do
+    [[ $(swaymsg -t get_tree | jq -r '.. | objects | select(.focused == true) | .app_id') == foot ]] && break
+    sleep 0.1
+done
+
+"$mouse" smart
+sleep 0.3
+check 'smart with a selection clears the mark' no "$([[ -e $live ]] && echo yes || echo no)"
+"$mouse" enter
+sleep 0.3
+check 'smart with a selection typed nothing' '' "$(cat "$out")"
+
+"$mouse" smart
+sleep 0.3
+"$mouse" enter
+for _ in $(seq 30); do
+    grep -q 'picked text' "$out" && break
+    sleep 0.1
+done
+# The leading newline is the enter above: a dropped key fails here.
+check 'smart without a selection pastes exactly once' $'\npicked text' "$(cat "$out")"
+
+click() {
+    swaymsg -q seat seat0 cursor press "$1"
+    swaymsg -q seat seat0 cursor release "$1"
+}
+swaymsg -q seat seat0 cursor set 100 100
+click button9
+sleep 0.3
+click button2
+for _ in $(seq 30); do
+    [[ $(grep -c 'picked text' "$out") == 2 ]] && break
+    sleep 0.1
+done
+check 'forward button pastes, middle click sends it' $'\npicked text\npicked text' "$(cat "$out")"
+
+((fails == 0)) && echo 'all passed'
+exit "$fails"

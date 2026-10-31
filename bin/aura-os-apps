@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# aura-os-apps — the application menu (Super+D). Fuzzel, one short-lived
+# aura-os-apps — the application menu (Super+D, or `drop` for the bar button).
+# Fuzzel, one short-lived
 # process, no indexer or background service.
 #
 #   aura-os-apps                    open in the saved order
@@ -39,7 +40,17 @@ save() {
 # the window (bin/aura-os-menu found this first).
 open_menu() {
     local args=(--layer=overlay --launch-prefix='aura-os-recent launch')
+    # the laptop is the main display; pin the menu to it (no eDP found → fuzzel picks)
+    local main_out
+    main_out="$(swaymsg -t get_outputs --raw 2>/dev/null | jq -r '.[] | select(.name | startswith("eDP")) | .name' | head -1)"
+    [[ -n $main_out ]] && args+=(-o "$main_out")
     [[ $1 == alphabet ]] && args+=(--no-sort)
+    if [[ ${2:-} == drop ]]; then
+        # start-menu style: drop from under the bar, level with tab 1
+        # (per-side margins only exist in the ini; x/y-margin here are both sides,
+        #  which is fine because an anchor pins the far edge out of view)
+        args+=(--anchor=top-left --x-margin=44 --y-margin=38 --lines 16)
+    fi
     exec fuzzel "${args[@]}"
 }
 
@@ -57,9 +68,18 @@ pick_order() {
     echo "app menu order: $(label "$(saved)")"
 }
 
+# Toggle: if the menu is already open, close it and exit. Makes the bar
+# button and Super+D work as open/close toggles instead of silently failing
+# on fuzzel's single-instance lock.
+if pgrep -f '^fuzzel .*--launch-prefix=aura-os-recent' >/dev/null 2>&1; then
+    pkill -f '^fuzzel .*--launch-prefix=aura-os-recent'
+    exit 0
+fi
+
 case ${1:-} in
-    '')             open_menu "$(saved)" ;;
+    ''|drop)        open_menu "$(saved)" "$1" ;;
     usage|alphabet) open_menu "$1" ;;
+    drop)           open_menu "$(saved)" drop ;;
     other)          open_menu "$(other)" ;;
     sort)
         case ${2:-show} in

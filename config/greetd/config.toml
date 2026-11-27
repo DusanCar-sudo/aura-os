@@ -1,15 +1,16 @@
-# Aura OS greetd — the test VM boots straight into sway (autologin).
-# Logging out of sway shows tuigreet; its --cmd sway logs back in.
+# Aura OS greetd — the test VM boots straight into the persisted session
+# (defaulting to sway when /var/lib/aura-os/session-select is absent).
+# Logging out shows tuigreet; its --cmd invokes aura-session-select.
 # For a normal login prompt, drop the [initial_session] block.
 
 [terminal]
 vt = 1
 
 [initial_session]
-# VM-only: autologin straight into the desktop.
-command = "sway"
+# VM-only: autologin straight into the persisted/default desktop (sway).
+command = "/usr/local/bin/aura-session-select --auto"
 user = "@AURA_USER@"
 
 [default_session]
-command = "tuigreet --time --remember --cmd sway"
+command = "tuigreet --time --remember --cmd /usr/local/bin/aura-session-select"
 user = "greeter"

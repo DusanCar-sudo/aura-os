@@ -1,0 +1,272 @@
+#!/bin/sh
+# aura-session-select — pre-session TTY selector and resource gate for greetd.
+# Persists the default choice in /var/lib/aura-os/session-select (sway|plasma|hybrid).
+# Exit codes:
+#   0 = launched (or dry-run succeeded)
+#   1 = user aborted at the menu (or missing session binary)
+#   2 = user declined the resource warning
+#   3 = hard resource floor (MemAvailable < 256 MB)
+set -eu
+
+# Configurable resource thresholds (overridable via environment).
+MEM_FLOOR_MB=${AURA_MEM_FLOOR_MB:-256}
+MEM_REQ_SWAY_MB=${AURA_MEM_REQ_SWAY_MB:-512}
+MEM_REQ_PLASMA_MB=${AURA_MEM_REQ_PLASMA_MB:-2200}
+MEM_REQ_HYBRID_MB=${AURA_MEM_REQ_HYBRID_MB:-4500}
+
+DISK_REQ_SWAY_GB=${AURA_DISK_REQ_SWAY_GB:-1}
+DISK_REQ_PLASMA_GB=${AURA_DISK_REQ_PLASMA_GB:-2}
+DISK_REQ_HYBRID_GB=${AURA_DISK_REQ_HYBRID_GB:-3}
+
+STATE_FILE=${AURA_SESSION_STATE:-/var/lib/aura-os/session-select}
+MEMINFO_FILE=${AURA_SESSION_MEMINFO:-/proc/meminfo}
+ROOT_PATH=${AURA_SESSION_ROOT:-/}
+SWAY_CMD=${AURA_SESSION_SWAY_CMD:-sway}
+PLASMA_CMD=${AURA_SESSION_PLASMA_CMD:-startplasma-wayland}
+DRY_RUN=${AURA_SESSION_DRY_RUN:-0}
+
+read_default_session() {
+    if [ -r "$STATE_FILE" ]; then
+        saved=$(awk 'NF { print $1; exit }' "$STATE_FILE" 2>/dev/null || true)
+        case "$saved" in
+            sway|plasma|hybrid)
+                printf '%s\n' "$saved"
+                return 0
+                ;;
+        esac
+    fi
+    printf 'sway\n'
+}
+
+session_to_index() {
+    case "$1" in
+        sway)   printf '1\n' ;;
+        plasma) printf '2\n' ;;
+        hybrid) printf '3\n' ;;
+        *)      printf '1\n' ;;
+    esac
+}
+
+persist_session() {
+    state_dir=$(dirname "$STATE_FILE")
+    mkdir -p "$state_dir" 2>/dev/null || return 0
+    tmp_state="${STATE_FILE}.tmp.$$"
+    if printf '%s\n' "$1" > "$tmp_state" 2>/dev/null; then
+        mv "$tmp_state" "$STATE_FILE" 2>/dev/null || rm -f "$tmp_state" 2>/dev/null || true
+    fi
+}
+
+read_mem_avail_kb() {
+    if [ ! -r "$MEMINFO_FILE" ]; then
+        return 1
+    fi
+    LC_ALL=C awk '/^MemAvailable:[[:space:]]*[0-9]+/ { print $2; found=1; exit } END { if (!found) exit 1 }' "$MEMINFO_FILE"
+}
+
+read_disk_avail_kb() {
+    if [ -n "${AURA_SESSION_DISK_KB:-}" ]; then
+        printf '%s\n' "$AURA_SESSION_DISK_KB"
+        return 0
+    fi
+    LC_ALL=C df -Pk "$ROOT_PATH" 2>/dev/null | LC_ALL=C awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4; found=1; exit } END { if (!found) exit 1 }'
+}
+
+format_gb() {
+    LC_ALL=C awk -v kb="$1" 'BEGIN { printf "%.1f", kb / 1048576 }'
+}
+
+check_resources() {
+    target=$1
+    case "$target" in
+        sway)
+            req_mem_mb=$MEM_REQ_SWAY_MB
+            req_disk_gb=$DISK_REQ_SWAY_GB
+            ;;
+        plasma)
+            req_mem_mb=$MEM_REQ_PLASMA_MB
+            req_disk_gb=$DISK_REQ_PLASMA_GB
+            ;;
+        hybrid)
+            req_mem_mb=$MEM_REQ_HYBRID_MB
+            req_disk_gb=$DISK_REQ_HYBRID_GB
+            ;;
+        *)
+            printf 'Error: unknown session "%s".\n' "$target" >&2
+            exit 1
+            ;;
+    esac
+
+    if ! mem_avail_kb=$(read_mem_avail_kb); then
+        printf 'Error: unable to read MemAvailable from %s.\n' "$MEMINFO_FILE" >&2
+        exit 3
+    fi
+    case "$mem_avail_kb" in
+        ''|*[!0-9]*)
+            printf 'Error: invalid MemAvailable value in %s.\n' "$MEMINFO_FILE" >&2
+            exit 3
+            ;;
+    esac
+    mem_avail_mb=$((mem_avail_kb / 1024))
+
+    if [ "$mem_avail_mb" -lt "$MEM_FLOOR_MB" ]; then
+        printf 'ERROR: Available RAM is %s MB, below the hard floor of %s MB. Session cannot launch.\n' \
+            "$mem_avail_mb" "$MEM_FLOOR_MB"
+        exit 3
+    fi
+
+    if ! disk_avail_kb=$(read_disk_avail_kb); then
+        disk_avail_kb=0
+    fi
+    case "$disk_avail_kb" in
+        ''|*[!0-9]*) disk_avail_kb=0 ;;
+    esac
+    disk_avail_gb=$(format_gb "$disk_avail_kb")
+    req_disk_kb=$((req_disk_gb * 1048576))
+
+    low_mem=0
+    low_disk=0
+    [ "$mem_avail_mb" -lt "$req_mem_mb" ] && low_mem=1
+    [ "$disk_avail_kb" -lt "$req_disk_kb" ] && low_disk=1
+
+    if [ "$low_mem" -eq 1 ] || [ "$low_disk" -eq 1 ]; then
+        printf 'WARNING: Resources are below recommended minimum for %s:\n' "$target"
+        printf '  RAM available : %s MB (recommended: %s MB)\n' "$mem_avail_mb" "$req_mem_mb"
+        printf '  Disk free (/) : %s GB (recommended: %s.0 GB)\n' "$disk_avail_gb" "$req_disk_gb"
+        printf 'Proceed anyway? [y/N]: '
+        if ! IFS= read -r confirm; then
+            confirm=''
+        fi
+        confirm=$(printf '%s' "$confirm" | tr -d ' \t\r')
+        case "$confirm" in
+            y|Y) return 0 ;;
+            *)
+                printf 'Aborted due to resource warning.\n'
+                exit 2
+                ;;
+        esac
+    fi
+    return 0
+}
+
+launch_plasma_vt2() {
+    if [ -n "${AURA_SESSION_HYBRID_PLASMA_RUNNER:-}" ]; then
+        "$AURA_SESSION_HYBRID_PLASMA_RUNNER" "$PLASMA_CMD" &
+        return 0
+    fi
+    if [ "$PLASMA_CMD" = "startplasma-wayland" ] && [ -x /usr/lib/plasma-dbus-run-session-if-needed ]; then
+        set -- /usr/lib/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland
+    else
+        set -- "$PLASMA_CMD"
+    fi
+    if command -v openvt >/dev/null 2>&1; then
+        if [ -w /dev/tty2 ]; then
+            openvt -c 2 -- env XDG_VTNR=2 "$@" >/dev/null 2>&1 &
+            return 0
+        elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+            user_name=${USER:-$(id -un)}
+            sudo -n openvt -c 2 -- su -s /bin/sh "$user_name" -c 'XDG_VTNR=2 exec "$@"' _ "$@" >/dev/null 2>&1 &
+            return 0
+        fi
+    fi
+    printf 'Note: /dev/tty2 is not writable for this user; start Plasma manually on vt2.\n' >&2
+    return 0
+}
+
+launch_session() {
+    target=$1
+    if [ "$DRY_RUN" = "1" ]; then
+        return 0
+    fi
+
+    case "$target" in
+        sway)
+            if ! command -v "$SWAY_CMD" >/dev/null 2>&1; then
+                printf 'Error: "%s" is not installed.\n' "$SWAY_CMD" >&2
+                exit 1
+            fi
+            exec "$SWAY_CMD"
+            ;;
+        plasma)
+            if ! command -v "$PLASMA_CMD" >/dev/null 2>&1; then
+                printf 'Error: "%s" is not installed.\n' "$PLASMA_CMD" >&2
+                exit 1
+            fi
+            if [ "$PLASMA_CMD" = "startplasma-wayland" ] && [ -x /usr/lib/plasma-dbus-run-session-if-needed ]; then
+                exec /usr/lib/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland
+            fi
+            exec "$PLASMA_CMD"
+            ;;
+        hybrid)
+            if ! command -v "$SWAY_CMD" >/dev/null 2>&1; then
+                printf 'Error: "%s" is not installed.\n' "$SWAY_CMD" >&2
+                exit 1
+            fi
+            if ! command -v "$PLASMA_CMD" >/dev/null 2>&1; then
+                printf 'Error: "%s" is not installed.\n' "$PLASMA_CMD" >&2
+                exit 1
+            fi
+            launch_plasma_vt2
+            exec "$SWAY_CMD"
+            ;;
+    esac
+}
+
+auto_mode=0
+case "${1:-}" in
+    --auto)
+        auto_mode=1
+        ;;
+    --help|-h)
+        printf 'Usage: aura-session-select [--auto]\n'
+        exit 0
+        ;;
+    '')
+        ;;
+    *)
+        printf 'Usage: aura-session-select [--auto]\n' >&2
+        exit 1
+        ;;
+esac
+
+default_session=$(read_default_session)
+default_idx=$(session_to_index "$default_session")
+
+if [ "$auto_mode" -eq 1 ]; then
+    chosen=$default_session
+else
+    printf 'Aura OS Session Select\n'
+    printf '  [1] Aura Sway (Minimal Tiling)\n'
+    printf '  [2] Aura Plasma (Functional, zero-effects KDE Plasma Wayland)\n'
+    printf '  [3] Hybrid Mode (both, on separate TTYs)\n'
+    printf '  [q] Abort\n\n'
+
+    chosen=''
+    while :; do
+        printf 'Select session [%s]: ' "$default_idx"
+        if ! IFS= read -r reply; then
+            printf '\nAborted.\n'
+            exit 1
+        fi
+        reply=$(printf '%s' "$reply" | tr -d ' \t\r')
+        if [ -z "$reply" ]; then
+            chosen=$default_session
+            break
+        fi
+        case "$reply" in
+            1|sway)   chosen=sway; break ;;
+            2|plasma) chosen=plasma; break ;;
+            3|hybrid) chosen=hybrid; break ;;
+            q|Q)
+                printf 'Aborted.\n'
+                exit 1
+                ;;
+            *)
+                printf 'Invalid choice "%s". Enter 1, 2, 3, or q.\n' "$reply"
+                ;;
+        esac
+    done
+fi
+
+check_resources "$chosen"
+persist_session "$chosen"
+launch_session "$chosen"

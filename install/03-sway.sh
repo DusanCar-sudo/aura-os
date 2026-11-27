@@ -115,7 +115,14 @@ if [[ -f /usr/lib/systemd/system/greetd.service ]]; then
     fi
 fi
 
-# greetd: the greeter user, the config, the service.
+# greetd: the greeter user, session selector, the config, the service.
+if [[ ! -e /usr/local/bin/aura-session-select ]] || ! cmp -s "$REPO/bin/aura-session-select" /usr/local/bin/aura-session-select; then
+    install -Dm755 "$REPO/bin/aura-session-select" /usr/local/bin/aura-session-select
+    echo "03-sway: installed /usr/local/bin/aura-session-select"
+else
+    echo "03-sway: up to date: /usr/local/bin/aura-session-select"
+fi
+install -d -m 755 -o "$user" -g "$user" /var/lib/aura-os
 if [[ -f /usr/lib/systemd/system/greetd.service ]]; then
     if ! id greeter >/dev/null 2>&1; then
         useradd --system --home-dir /var/lib/greetd --create-home \

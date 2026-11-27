@@ -1,0 +1,10 @@
+[Unit]
+Description=Masked Akonadi Control Service (Aura OS zero-bloat Plasma)
+ConditionPathExists=/nonexistent-aura-akonadi-disabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true
+
+[Install]
+WantedBy=

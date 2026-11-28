@@ -4,6 +4,7 @@
 #   aura-os-mouse watch   run from sway: every selection goes to the clipboard
 #   aura-os-mouse store   (internal) copy stdin to the clipboard
 #   aura-os-mouse smart   text selected: copied, nothing to do; else paste
+#   aura-os-mouse paste   always paste into the focused window
 #   aura-os-mouse enter   press Enter in the focused window
 set -euo pipefail
 
@@ -45,6 +46,8 @@ case "${1:-}" in
         printf '%s' "$text" | wl-copy
         touch "$live"
         ;;
+    paste)
+        paste ;;
     smart)
         if [[ -e $live ]]; then rm -f "$live"; else paste; fi
         ;;

@@ -15,14 +15,28 @@ sort_by="${1:-mem}"
 
 rows() {
     local key=-%mem; [ "$sort_by" = cpu ] && key=-%cpu
-    # pid, cpu%, rss in MB, user, name — names cut so rows stay one column.
+    # pid, cpu%, real RAM (PSS), user, name — names cut so rows stay one column.
+    # PSS = the process's fair share: private memory plus shared memory divided
+    # among the processes sharing it. Column sums match what free(1) reports;
+    # plain RSS double-counts every shared library (Chrome showed ~4G instead
+    # of ~2G). Kernel gives it per process in /proc/*/smaps_rollup.
     ps -eo pid=,pcpu=,rss=,user=,comm= --sort="$key" | head -n 40 |
-        awk -v me="$(id -un)" '{
-            mb = $3 / 1024
-            size = (mb >= 1024) ? sprintf("%5.1fG", mb/1024) : sprintf("%5.0fM", mb)
-            owner = ($4 == me) ? "" : "  (" $4 ")"
-            printf "%-7s %5.1f%%  %s   %s%s\n", $1, $2, size, $5, owner
-        }'
+        awk -v me="$(id -un)" '
+            function rollup(pid,   line, v) {
+                v = 0
+                while ((getline line < ("/proc/" pid "/smaps_rollup")) > 0)
+                    if (line ~ /^Pss:/) { split(line, f, /[ \t]+/); v = f[2]; close("/proc/" pid "/smaps_rollup"); return v }
+                close("/proc/" pid "/smaps_rollup")
+                return v
+            }
+            {
+                pss = rollup($1)
+                if (pss <= 0) pss = $3          # process died / unreadable: fall back to RSS
+                mb = pss / 1024
+                size = (mb >= 1024) ? sprintf("%5.1fG", mb/1024) : sprintf("%5.0fM", mb)
+                owner = ($4 == me) ? "" : "  (" $4 ")"
+                printf "%-7s %5.1f%%  %s   %s%s\n", $1, $2, size, $5, owner
+            }'
 }
 
 while :; do

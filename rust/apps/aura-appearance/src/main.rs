@@ -148,6 +148,9 @@ struct App {
     look: BTreeMap<String, String>,
     themes: Vec<String>,
     current_theme: String,
+    /// keyboard row highlight (up/down), and the theme space-bar picked (enter applies it)
+    theme_cursor: usize,
+    theme_selected: Option<String>,
     theme_id: theme::ThemeId,
     next_theme_check: f64,
     /// a change waiting to be applied (slider drags settle first)
@@ -161,7 +164,60 @@ impl App {
         let theme_id = theme::ThemeId::detect();
         theme::apply(&cc.egui_ctx, &theme_id);
         let (themes, current_theme) = themes();
-        Self { look: load(), themes, current_theme, theme_id, next_theme_check: 0.0, pending: None, status: String::new() }
+        let cursor = themes.iter().position(|t| t == &current_theme).unwrap_or(0);
+        Self {
+            look: load(),
+            themes,
+            current_theme,
+            theme_cursor: cursor,
+            theme_selected: None,
+            theme_id,
+            next_theme_check: 0.0,
+            pending: None,
+            status: String::new(),
+        }
+    }
+
+    /// Run `aura-os-theme apply` for `name` and reset the own-colour overrides.
+    fn apply_theme(&mut self, name: &str) {
+        self.current_theme = name.to_string();
+        self.theme_selected = None;
+        // the bar's picker, then our reset (covers an older aura-os-theme too)
+        let look = look_script();
+        let name = name.to_string();
+        std::thread::spawn(move || {
+            let _ = Command::new("aura-os-theme").args(["apply", &name])
+                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            let _ = Command::new(look).arg("theme-changed")
+                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        });
+        for k in ["panel_color", "border_color", "border_inactive"] {
+            self.look.insert(k.into(), "theme".into());
+        }
+        self.status = format!("theme: {}", self.current_theme);
+    }
+
+    /// up/down moves the highlight, space picks, enter applies.
+    fn theme_keys(&mut self, ctx: &egui::Context) {
+        use egui::Key;
+        if ctx.input(|i| i.key_pressed(Key::ArrowDown)) {
+            self.theme_cursor = (self.theme_cursor + 1).min(self.themes.len().saturating_sub(1));
+        }
+        if ctx.input(|i| i.key_pressed(Key::ArrowUp)) {
+            self.theme_cursor = self.theme_cursor.saturating_sub(1);
+        }
+        if ctx.input(|i| i.key_pressed(Key::Space)) {
+            if let Some(name) = self.themes.get(self.theme_cursor) {
+                self.theme_selected = Some(name.clone());
+                self.status = format!("selected {}  ·  enter to apply", name);
+            }
+        }
+        if ctx.input(|i| i.key_pressed(Key::Enter)) {
+            let name = self.theme_selected.clone();
+            if let Some(name) = name {
+                self.apply_theme(&name);
+            }
+        }
     }
 
     fn get(&self, k: &str) -> String {
@@ -220,6 +276,7 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.theme_keys(ctx);
         let now = ctx.input(|i| i.time);
         if now >= self.next_theme_check {
             let t = theme::ThemeId::detect();
@@ -258,11 +315,13 @@ impl eframe::App for App {
                 widgets::header(ui, "appearance", "theme, glass, borders, motion");
                 widgets::hairline(ui);
                 ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    widgets::caption(ui, "theme  ·  picking one resets your own colours");
-                    for name in self.themes.clone() {
+                    widgets::caption(ui, "theme  ·  ↑↓ move · space select · enter apply · picking resets your own colours");
+                    for (i, name) in self.themes.clone().into_iter().enumerate() {
                         let on = name == self.current_theme;
+                        let picked = self.theme_selected.as_deref() == Some(name.as_str());
+                        let mark = if on { "●" } else if picked { "◉" } else { "○" };
                         let (row_rect, clicked) = {
-                            let r = widgets::row(ui, if on { "●" } else { "○" }, &name, "");
+                            let r = widgets::row(ui, mark, &name, if i == self.theme_cursor { "←" } else { "" });
                             (r.rect, r.clicked())
                         };
                         if let Some(sw) = swatches(&name) {
@@ -273,20 +332,12 @@ impl eframe::App for App {
                                 ui.painter().rect_stroke(r, 2.0, egui::Stroke::new(1.0_f32, theme::surface1()), egui::StrokeKind::Inside);
                             }
                         }
-                        if clicked && !on {
-                            self.current_theme = name.clone();
-                            // the bar's picker, then our reset (covers an older aura-os-theme too)
-                            let look = look_script();
-                            std::thread::spawn(move || {
-                                let _ = Command::new("aura-os-theme").args(["apply", &name])
-                                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-                                let _ = Command::new(look).arg("theme-changed")
-                                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-                            });
-                            for k in ["panel_color", "border_color", "border_inactive"] {
-                                self.look.insert(k.into(), "theme".into());
+                        if clicked {
+                            self.theme_cursor = i;
+                            if !on {
+                                self.theme_selected = Some(name.clone());
+                                self.status = format!("selected {}  ·  enter to apply", name);
                             }
-                            self.status = format!("theme: {}", self.current_theme);
                         }
                     }
 

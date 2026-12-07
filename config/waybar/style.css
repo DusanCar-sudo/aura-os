@@ -156,11 +156,10 @@ window#waybar.top #custom-toggle-hotspot:hover,
 window#waybar.top #custom-toggle-record:hover,
 window#waybar.top #custom-toggle-cast:hover,
 window#waybar.top #custom-layout:hover { color: @fg; background: @bg_alt; }
-window#waybar.top #custom-toggle-silent.on,
-window#waybar.top #custom-toggle-hotspot.on,
-window#waybar.top #custom-toggle-record.on,
-window#waybar.top #custom-toggle-cast.on { color: @accent; }
+window#waybar.top #custom-toggle-silent.on { color: @blue; }
+window#waybar.top #custom-toggle-hotspot.on { color: @green; }
 window#waybar.top #custom-toggle-record.on { color: @red; }
+window#waybar.top #custom-toggle-cast.on { color: @accent; }
 window#waybar.top #custom-tree { color: @accent; padding: 0 12px; }
 window#waybar.top #custom-tree:hover { color: @fg; background: @bg_alt; }
 /* battery, left of the clock */
@@ -305,12 +304,10 @@ window#waybar.top-edp #custom-toggle-record:hover,
 window#waybar.top-edp #custom-toggle-cast:hover,
 window#waybar.top-edp #custom-layout:hover { color: @fg; background: @bg_alt; }
 
-window#waybar.top-edp #custom-toggle-silent.on,
-window#waybar.top-edp #custom-toggle-hotspot.on,
-window#waybar.top-edp #custom-toggle-record.on,
-window#waybar.top-edp #custom-toggle-cast.on { color: @accent; }
-
+window#waybar.top-edp #custom-toggle-silent.on { color: @blue; }
+window#waybar.top-edp #custom-toggle-hotspot.on { color: @green; }
 window#waybar.top-edp #custom-toggle-record.on { color: @red; }
+window#waybar.top-edp #custom-toggle-cast.on { color: @accent; }
 
 window#waybar.top-edp #custom-tree { color: @accent; padding: 0 12px; }
 

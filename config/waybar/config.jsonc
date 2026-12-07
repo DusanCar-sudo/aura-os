@@ -21,7 +21,7 @@
     ],
     "modules-center": ["custom/toggle-silent", "custom/toggle-hotspot",
                      "custom/toggle-record", "custom/toggle-cast", "custom/layout"],
-    "modules-right": ["bluetooth", "network", "wireplumber", "custom/clip", "battery", "clock", "custom/settings", "custom/tree"],
+    "modules-right": ["bluetooth", "network", "wireplumber", "custom/clip", "battery", "clock", "custom/display", "custom/newapp", "custom/settings", "custom/tree"],
     // Quick toggles, centre of the top bar (aura-os-toggle): silent,
     // hotspot, screen record, screen cast. Click toggles, state colors it.
     "custom/toggle-silent": {
@@ -64,6 +64,20 @@
       "format": "\uf0e8",
       "tooltip-format": "file tree (Super+.)",
       "on-click": "$HOME/.local/bin/aura-tree-toggle"
+    },
+    "custom/display": {
+      "exec": "aura-os-display status",
+      "return-type": "json",
+      "signal": 12,
+      "tooltip-format": "display (connected outputs)",
+      "on-click": "aura-os-display"
+    },
+    "custom/newapp": {
+      "exec": "aura-os-apps new count",
+      "return-type": "json",
+      "signal": 12,
+      "tooltip-format": "newly installed applications",
+      "on-click": "aura-os-apps"
     },
     // Battery, left of the clock: percent, charging mark, time left on hover.
     "battery": {
@@ -241,7 +255,7 @@
     ],
     "modules-center": ["custom/toggle-silent", "custom/toggle-hotspot",
                      "custom/toggle-record", "custom/toggle-cast", "custom/layout"],
-    "modules-right": ["bluetooth", "network", "wireplumber", "custom/clip", "battery", "clock", "custom/settings", "custom/tree"],
+    "modules-right": ["bluetooth", "network", "wireplumber", "custom/clip", "battery", "clock", "custom/display", "custom/newapp", "custom/settings", "custom/tree"],
     // Quick toggles, centre of the top bar (aura-os-toggle): silent,
     // hotspot, screen record, screen cast. Click toggles, state colors it.
     "custom/toggle-silent": {
@@ -284,6 +298,20 @@
       "format": "\uf0e8",
       "tooltip-format": "file tree (Super+.)",
       "on-click": "$HOME/.local/bin/aura-tree-toggle"
+    },
+    "custom/display": {
+      "exec": "aura-os-display status",
+      "return-type": "json",
+      "signal": 12,
+      "tooltip-format": "display (connected outputs)",
+      "on-click": "aura-os-display"
+    },
+    "custom/newapp": {
+      "exec": "aura-os-apps new count",
+      "return-type": "json",
+      "signal": 12,
+      "tooltip-format": "newly installed applications",
+      "on-click": "aura-os-apps"
     },
     // Battery, left of the clock: percent, charging mark, time left on hover.
     "battery": {

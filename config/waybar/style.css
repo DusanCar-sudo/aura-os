@@ -162,6 +162,8 @@ window#waybar.top #custom-toggle-record.on { color: @red; }
 window#waybar.top #custom-toggle-cast.on { color: @accent; }
 window#waybar.top #custom-tree { color: @accent; padding: 0 12px; }
 window#waybar.top #custom-tree:hover { color: @fg; background: @bg_alt; }
+window#waybar.top #custom-display.connected { color: @blue; }
+window#waybar.top #custom-newapp.new { color: #a6e3a1; }
 /* battery, left of the clock */
 window#waybar.top #battery { color: @muted; padding: 0 10px; }
 window#waybar.top #battery.charging, window#waybar.top #battery.plugged { color: @green; }
@@ -312,6 +314,8 @@ window#waybar.top-edp #custom-toggle-cast.on { color: @accent; }
 window#waybar.top-edp #custom-tree { color: @accent; padding: 0 12px; }
 
 window#waybar.top-edp #custom-tree:hover { color: @fg; background: @bg_alt; }
+window#waybar.top-edp #custom-display.connected { color: @blue; }
+window#waybar.top-edp #custom-newapp.new { color: #a6e3a1; }
 
 /* battery, left of the clock */
 window#waybar.top-edp #battery { color: @muted; padding: 0 10px; }

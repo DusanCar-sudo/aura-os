@@ -17,6 +17,8 @@
 
 ![Aura adOS desktop](docs/img/hero.png)
 
+[Try the Aurora installer preview](docs/aurora-installer.md) · Voice or keyboard app selection before installation.
+
 ## Direction: a dev OS, not a polished one
 
 Aura adOS is a working desk for developers and their agents: text over

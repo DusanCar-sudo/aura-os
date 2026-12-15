@@ -9,16 +9,31 @@ use crate::theme;
 /// Row height for every list in every tool.
 pub const ROW_H: f32 = 26.0;
 
+pub fn spectrum(index: usize) -> egui::Color32 {
+    let colors = if theme::base().r() < 145 {
+        [[46,221,207],[90,188,255],[167,145,255],[255,122,193],[255,139,98],[254,207,89]]
+    } else {
+        [[0,107,99],[20,92,164],[101,64,170],[164,33,102],[163,56,20],[133,88,0]]
+    };
+    let [r,g,b] = colors[index % colors.len()];
+    egui::Color32::from_rgb(r,g,b)
+}
+
 /// The window header: a bold accent title and a quiet one-line hint.
 pub fn header(ui: &mut Ui, title: &str, hint: &str) {
     ui.horizontal(|ui| {
+        let (mark, _) = ui.allocate_exact_size(vec2(15., 15.), Sense::hover());
+        for i in 0..6 {
+            let offset = egui::Vec2::angled(i as f32 * std::f32::consts::TAU / 6.) * 5.4;
+            ui.painter().circle_filled(mark.center()+offset, 2.2, spectrum(i));
+        }
         ui.label(
             RichText::new(title)
                 .family(theme::bold())
                 .size(15.0)
                 .color(theme::accent()),
         );
-        ui.label(RichText::new(hint).color(theme::overlay0()));
+        ui.add(egui::Label::new(RichText::new(hint).color(theme::subtext0())).truncate());
     });
 }
 
@@ -53,11 +68,11 @@ pub fn row(ui: &mut Ui, icon: &str, label: &str, value: &str) -> egui::Response 
             .max_rect(rect.shrink2(vec2(8.0, 0.0)))
             .layout(Layout::left_to_right(Align::Center)),
     );
-    child.label(RichText::new(icon).color(theme::accent()));
+    child.label(RichText::new(icon).color(spectrum(icon.chars().next().unwrap_or_default() as usize)));
     child.add_space(4.0);
-    child.label(RichText::new(label).color(theme::text()));
+    child.add(egui::Label::new(RichText::new(label).color(theme::text())).truncate());
     child.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.label(RichText::new(value).color(theme::subtext0()));
+        ui.add(egui::Label::new(RichText::new(value).color(theme::subtext0())).truncate());
     });
     resp
 }
@@ -98,9 +113,9 @@ pub fn toggle_row(ui: &mut Ui, label: &str, detail: &str, on: bool) -> egui::Res
         theme::overlay0()
     }));
     child.add_space(4.0);
-    child.label(RichText::new(label).color(theme::text()));
+    child.add(egui::Label::new(RichText::new(label).color(theme::text())).truncate());
     if !detail.is_empty() {
-        child.label(RichText::new(detail).color(theme::subtext0()));
+        child.add(egui::Label::new(RichText::new(detail).color(theme::subtext0())).truncate());
     }
     resp
 }
@@ -128,11 +143,11 @@ pub fn row_with_remove(ui: &mut Ui, icon: &str, label: &str, value: &str, remove
             .max_rect(egui::Rect::from_min_max(rect.min + vec2(8.0, 0.0), egui::pos2(x_rect.left() - 4.0, rect.max.y)))
             .layout(Layout::left_to_right(Align::Center)),
     );
-    child.label(RichText::new(icon).color(theme::accent()));
+    child.label(RichText::new(icon).color(spectrum(icon.chars().next().unwrap_or_default() as usize)));
     child.add_space(4.0);
-    child.label(RichText::new(label).color(theme::text()));
+    child.add(egui::Label::new(RichText::new(label).color(theme::text())).truncate());
     child.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.label(RichText::new(value).color(theme::subtext0()));
+        ui.add(egui::Label::new(RichText::new(value).color(theme::subtext0())).truncate());
     });
     let x = x_resp.clicked();
     (resp.clicked() && !x, x)

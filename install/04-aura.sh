@@ -9,7 +9,7 @@ fi
 
 REPO="${REPO_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
 
-for src in "$REPO"/bin/aura-os-*; do
+for src in "$REPO"/bin/aura-os-* "$REPO"/bin/aura-choose; do
     dst="/usr/local/bin/$(basename "$src")"
     if [[ ! -e $dst ]] || ! cmp -s "$src" "$dst"; then
         install -m 755 "$src" "$dst"

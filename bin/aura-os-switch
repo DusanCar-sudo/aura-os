@@ -122,7 +122,7 @@ cmd_switch() {
     # Show in fuzzel (dmenu mode with index output)
     local choice
     choice="$(printf '%s\n' "$display" \
-        | fuzzel --dmenu --index --prompt "switch > " --width 64 --lines 15)" || exit 0
+        | aura-choose --dmenu --index --prompt "switch > " --width 64 --lines 15)" || exit 0
     [[ ${choice:-} =~ ^[0-9]+$ ]] || exit 0
 
     # Extract con_id and workspace from the sorted list.

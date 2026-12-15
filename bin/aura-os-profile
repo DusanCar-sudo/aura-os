@@ -43,7 +43,7 @@ case $pick in
             mark="·"; [[ $p == "$c" ]] && mark="✓"
             rows+=("$p    $mark")
         done
-        sel="$(printf '%s\n' "${rows[@]}" | fuzzel --dmenu --prompt 'power profile > ' --lines "${#order[@]}" --width 44)" || exit 0
+        sel="$(printf '%s\n' "${rows[@]}" | aura-choose --dmenu --prompt 'power profile > ' --lines "${#order[@]}" --width 44)" || exit 0
         set_profile "${sel%% *}"
         ;;
     *)

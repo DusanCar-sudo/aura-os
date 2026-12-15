@@ -18,8 +18,8 @@ probe() { timeout "${AURA_PROBE_TIMEOUT:-3}" "$@" 2>/dev/null; }
 # underneath the window — invisible.
 menu() { # menu <prompt>   lines on stdin, choice on stdout, empty = cancelled
     local prompt="${1:-aura}"
-    if have fuzzel; then
-        fuzzel --dmenu --layer overlay --prompt "$prompt  " \
+    if have aura-choose && { have aura-picker || have fuzzel; }; then
+        aura-choose --dmenu --prompt "$prompt  " \
                --width 52 --lines 14 2>/dev/null
     else
         # Terminal fallback, so every tool still works over SSH or in a TTY.

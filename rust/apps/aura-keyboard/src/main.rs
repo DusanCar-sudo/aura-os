@@ -139,7 +139,7 @@ fn write_config(picked: &[Layout], option: &str) -> std::io::Result<()> {
     let body = format!(
         "# written by aura-keyboard (Settings → Keyboard)\n\
          # layouts: {}\n\
-         input type:keyboard {{\n    xkb_layout {}\n    xkb_variant \"{}\"\n    xkb_options {}\n}}\n",
+         input type:keyboard {{\n    xkb_layout {}\n    xkb_variant \"{}\"\n    xkb_options \"{}\"\n}}\n",
         picked.iter().map(|l| l.label.as_str()).collect::<Vec<_>>().join(", "),
         layouts.join(","),
         variants.join(","),
@@ -148,6 +148,20 @@ fn write_config(picked: &[Layout], option: &str) -> std::io::Result<()> {
     let path = config_dir().join(CONF);
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
+    }
+    // Preserve the existing repeat rate and delay when changing layouts.
+    let mut body = body;
+    if let Ok(current) = std::fs::read_to_string(&path) {
+        let mut extra = String::new();
+        for line in current.lines() {
+            let mut fields = line.split_whitespace();
+            if let (Some(key @ ("repeat_delay" | "repeat_rate")), Some(value)) = (fields.next(), fields.next()) {
+                if let Ok(value) = value.parse::<u32>() {
+                    extra.push_str(&format!("    {key} {value}\n"));
+                }
+            }
+        }
+        if let Some(end) = body.rfind('}') { body.insert_str(end, &extra); }
     }
     std::fs::write(&path, body)?;
     fix_socket();

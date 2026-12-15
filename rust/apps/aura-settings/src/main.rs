@@ -92,9 +92,13 @@ fn items() -> Vec<(&'static str, Vec<Item>)> {
             "look & screens",
             vec![
                 i("▭", "Screens", b("aura-optanomai")),
-                i("◐", "Appearance: theme, glass, borders", b("aura-appearance")),
+                i("◐", "Appearance", b("aura-appearance")),
                 i("▣", "Wallpaper", "aura-os-wallpaper pick".into()),
                 i("⌨", "Keyboard", b("aura-keyboard")),
+                i("◇", "Mouse & touchpad", b("aura-mouse")),
+                i("▤", "Sidebar history", "aura-os-settings sidebar".into()),
+                i("◐", "Workspace color", "aura-os-tab color-pick".into()),
+                i("≡", "Keyboard shortcuts", "aura-os-settings keys".into()),
             ],
         ),
         (
@@ -102,8 +106,8 @@ fn items() -> Vec<(&'static str, Vec<Item>)> {
             vec![
                 i("▦", "Files", b("aura-files-rs")),
                 i("¶", "Text editor", format!("aura-term --app-id=aura-edit -e {}", b("aura-edit"))),
-                i("▤", "System monitor", "aura-term --app-id=aura-float -e btop".into()),
-                i("✕", "Processes: see and end", b("aura-os-procs")),
+                i("▤", "System monitor", "aura-sysmon".into()),
+                i("✕", "Running processes", b("aura-os-procs")),
                 i("◎", "Local AI speed test", format!(
                     "aura-term --app-id=aura-float -e bash -c '{}; printf \"\\n[any key]\"; read -rsn1'",
                     b("aura-os-llmtest")
@@ -113,11 +117,13 @@ fn items() -> Vec<(&'static str, Vec<Item>)> {
         (
             "system",
             vec![
+                i("◉", "Power profile", "aura-os-profile".into()),
+                i("≋", "Ethernet & VPN", "aura-os-settings netmanual".into()),
                 i("⊕", "Updates", "aura-os-settings updates".into()),
                 i("◉", "Snapshots & roll back", "aura-os-settings snapshots".into()),
                 i("⌘", "Check my system", format!("{} --menu", b("aura-doctor"))),
-                i("…", "Advanced settings", "aura-os-settings".into()),
-                i("⏻", "Power: reboot, shut down, log out", "aura-os-power".into()),
+                i("…", "Advanced settings", "aura-os-settings advanced".into()),
+                i("⏻", "Power & sign out", "aura-os-power".into()),
             ],
         ),
     ]
@@ -128,6 +134,7 @@ struct Hub {
     theme_id: theme::ThemeId,
     next_theme_check: f64,
     had_focus: bool,
+    search: String,
 }
 
 impl Hub {
@@ -144,7 +151,7 @@ impl Hub {
             ctx.request_repaint();
             std::thread::sleep(Duration::from_secs(3));
         });
-        Self { state, theme_id, next_theme_check: 0.0, had_focus: false }
+        Self { state, theme_id, next_theme_check: 0.0, had_focus: false, search: String::new() }
     }
 
     /// Flip a toggle now, then re-read the real state.
@@ -221,38 +228,44 @@ impl eframe::App for Hub {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(theme::base()).inner_margin(Margin::same(12)))
             .show(ctx, |ui| {
-                widgets::header(ui, "settings", "everything, one click away");
-                widgets::hairline(ui);
-
-                let dash = |s: &str| if s.is_empty() { String::new() } else { format!("— {s}") };
-                if widgets::toggle_row(ui, "Wi-Fi", &dash(&st.ssid), st.wifi).clicked() {
-                    self.toggle(ctx, "wifi", st.wifi);
-                }
-                if widgets::toggle_row(ui, "Bluetooth", "", st.bluetooth).clicked() {
-                    self.toggle(ctx, "bt", st.bluetooth);
-                }
-                if widgets::toggle_row(ui, "Flight mode", "", st.flight).clicked() {
-                    self.toggle(ctx, "flight", st.flight);
-                }
-                let h = home();
-                if widgets::row(ui, "≋", "Wi-Fi networks", "").clicked() {
-                    spawn(&format!("{h}/.local/bin/aura-wifi")); close = true;
-                }
-                if widgets::row(ui, "◈", "Bluetooth devices", "").clicked() {
-                    spawn(&format!("{h}/.local/bin/aura-bluetooth")); close = true;
-                }
-                if widgets::row(ui, "♪", "Audio", &st.sink).clicked() {
-                    spawn(&format!("{h}/.local/bin/aura-audio")); close = true;
-                }
-                if !st.loaded {
-                    widgets::caption(ui, "reading state…");
-                }
-
+                widgets::header(ui, "Settings", "");
+                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                let query = self.search.trim().to_lowercase().replace('-', "");
+                let matches = |name: &str| name.to_lowercase().replace('-', "").contains(&query);
                 ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (section, rows) in items() {
+
+                    let dash = |s: &str| if s.is_empty() { String::new() } else { format!("— {s}") };
+                    let before = ui.cursor().top();
+                    if matches("Wi-Fi") && widgets::toggle_row(ui, "Wi-Fi", &dash(&st.ssid), st.wifi).clicked() {
+                        self.toggle(ctx, "wifi", st.wifi);
+                    }
+                    if matches("Bluetooth") && widgets::toggle_row(ui, "Bluetooth", "", st.bluetooth).clicked() {
+                        self.toggle(ctx, "bt", st.bluetooth);
+                    }
+                    if matches("Flight mode") && widgets::toggle_row(ui, "Flight mode", "", st.flight).clicked() {
+                        self.toggle(ctx, "flight", st.flight);
+                    }
+                    let h = home();
+                    if matches("Wi-Fi networks") && widgets::row(ui, "≋", "Wi-Fi networks", "").clicked() {
+                        spawn(&format!("{h}/.local/bin/aura-wifi")); close = true;
+                    }
+                    if matches("Bluetooth devices") && widgets::row(ui, "◈", "Bluetooth devices", "").clicked() {
+                        spawn(&format!("{h}/.local/bin/aura-bluetooth")); close = true;
+                    }
+                    if matches("Audio") && widgets::row(ui, "♪", "Audio", &st.sink).clicked() {
+                        spawn(&format!("{h}/.local/bin/aura-audio")); close = true;
+                    }
+                    if !st.loaded {
+                        widgets::caption(ui, "reading state…");
+                    }
+
+                    for (section, mut rows) in items() {
+                        rows.retain(|it| matches(it.label) || matches(section));
+                        let order = section == "apps" && (matches("App menu order") || matches(section));
+                        if rows.is_empty() && !order { continue; }
                         widgets::hairline(ui);
                         widgets::caption(ui, section);
-                        if section == "apps"
+                        if order
                             && widgets::row(ui, "≡", "App menu order", app_sort_label(&st.app_sort)).clicked()
                         {
                             self.flip_app_sort(ctx);
@@ -264,6 +277,7 @@ impl eframe::App for Hub {
                             }
                         }
                     }
+                    if ui.cursor().top() == before { ui.label("No matching settings"); }
                 });
             });
 
@@ -278,7 +292,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Aura settings")
             .with_app_id("aura-settings")
-            .with_inner_size([380.0, 600.0])
+            .with_inner_size([350.0, 620.0])
             .with_min_inner_size([320.0, 360.0]),
         ..Default::default()
     };

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Aura Home Theater
+GenericName=Home Media Theater
+Comment=Start Aura Home Theater server and watch movies & shows on PC and phone
+Exec=/home/dusan/.local/bin/aura-home-theater
+Icon=aura-home-theater
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+Keywords=aura;theater;movies;tv;jellyfin;stream;media;
+StartupNotify=true
+StartupWMClass=aura-home-theater

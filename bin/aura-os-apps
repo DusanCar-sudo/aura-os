@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # aura-os-apps — the application menu (Super+D, or `drop` for the bar button).
-# Fuzzel, one short-lived
+# Native picker with an overlay fallback, one short-lived
 # process, no indexer or background service.
 #
 #   aura-os-apps                    open in the saved order
@@ -12,8 +12,7 @@
 #
 # The saved order is one word in ~/.config/aura-os/app-sort. Missing or
 # unreadable means "usage".
-#   usage     most launched first — Fuzzel's launch-count cache
-#             (~/.cache/fuzzel), which keeps counting in either order
+#   usage     most launched first, initially seeded from Fuzzel
 #   alphabet  A to Z
 # Typing to search is fuzzy in both.
 set -euo pipefail
@@ -39,7 +38,10 @@ save() {
 # 'top' layer, so a menu there can open, take the keys and sit unseen under
 # the window (bin/aura-os-menu found this first).
 open_menu() {
-    local args=(--layer=overlay --launch-prefix='aura-os-recent launch')
+    if command -v aura-choose >/dev/null && aura-choose --available; then
+        exec aura-picker --apps "$1"
+    fi
+    local args=(--layer=overlay --width=32 --launch-prefix='aura-os-recent launch')
     # the laptop is the main display; pin the menu to it (no eDP found → fuzzel picks)
     local main_out
     main_out="$(swaymsg -t get_outputs --raw 2>/dev/null | jq -r '.[] | select(.name | startswith("eDP")) | .name' | head -1)"
@@ -58,7 +60,7 @@ pick_order() {
     local cur choice
     cur="$(saved)"
     choice="$(printf '%s\n' 'most used first' 'A to Z' \
-        | fuzzel --dmenu --layer=overlay --prompt "app menu order ($(label "$cur")) > " \
+        | aura-choose --dmenu --prompt "app menu order ($(label "$cur")) > " \
                  --lines 2 --width 44)" || exit 0
     case $choice in
         'most used first') save usage ;;
@@ -71,15 +73,15 @@ pick_order() {
 # Toggle: if the menu is already open, close it and exit. Makes the bar
 # button and Super+D work as open/close toggles instead of silently failing
 # on fuzzel's single-instance lock.
+if [[ ${1:-} != sort ]] && pkill -u "$UID" -f '^aura-picker --apps (usage|alphabet)$'; then exit 0; fi
 if pgrep -f '^fuzzel .*--launch-prefix=aura-os-recent' >/dev/null 2>&1; then
     pkill -f '^fuzzel .*--launch-prefix=aura-os-recent'
     exit 0
 fi
 
 case ${1:-} in
-    ''|drop)        open_menu "$(saved)" "$1" ;;
+    ''|drop)        open_menu "$(saved)" "${1:-}" ;;
     usage|alphabet) open_menu "$1" ;;
-    drop)           open_menu "$(saved)" drop ;;
     other)          open_menu "$(other)" ;;
     sort)
         case ${2:-show} in

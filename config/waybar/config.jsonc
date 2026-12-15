@@ -36,7 +36,7 @@
     },
     "custom/toggle-record": {
       "exec": "aura-os-toggle record label", "return-type": "json", "signal": 12,
-      "tooltip-format": "record the focused screen to ~/Videos",
+      "tooltip-format": "Click to start/stop recording · saves to ~/Downloads/Recordings",
       "on-click": "aura-os-toggle record"
     },
     "custom/toggle-cast": {
@@ -270,7 +270,7 @@
     },
     "custom/toggle-record": {
       "exec": "aura-os-toggle record label", "return-type": "json", "signal": 12,
-      "tooltip-format": "record the focused screen to ~/Videos",
+      "tooltip-format": "Click to start/stop recording · saves to ~/Downloads/Recordings",
       "on-click": "aura-os-toggle record"
     },
     "custom/toggle-cast": {

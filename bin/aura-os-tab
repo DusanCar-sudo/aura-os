@@ -145,7 +145,7 @@ cmd_rename() {
     fi
     [[ -n $n ]] || n="$(focused_num)"
     if [[ -z $name ]]; then
-        name="$(fuzzel --dmenu --prompt="rename tab $n: " </dev/null || true)"
+        name="$(aura-choose --entry --prompt "Rename tab $n" </dev/null || true)"
     fi
     name="$(printf '%s' "$name" | tr -d '"\\' | tr '\n\r' '  ' \
         | sed -e 's/^ *//' -e 's/ *$//' | cut -c1-24)"
@@ -184,7 +184,7 @@ cmd_color_pick() {
     local n="${1:-}"
     [[ -n $n ]] || n="$(focused_num)"
     local color
-    color="$(printf '%s\n' $colors | fuzzel --dmenu --prompt="color tab $n: " || true)"
+    color="$(printf '%s\n' $colors | aura-choose --dmenu --prompt "color tab $n: " || true)"
     [[ -z $color ]] && exit 0
     cmd_color "$n" "$color"
 }

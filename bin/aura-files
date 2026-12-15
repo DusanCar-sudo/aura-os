@@ -61,6 +61,7 @@ KIND_COLOR = {"folder": 2, "text": 1, "code": 5, "image": 7, "audio": 7, "video"
 SORTS = [("name", "Name"), ("date", "Date"), ("size", "Size"), ("type", "Type")]
 PLACES = [("Home", "~"), ("Documents", "~/Documents"), ("Downloads", "~/Downloads"),
           ("Pictures", "~/Pictures"), ("Music", "~/Music"), ("Videos", "~/Videos"),
+          ("Google Drive", "/mnt/aura-drive/gdrive"), ("LeanProIQ RO", "/mnt/aura-drive/gdrive-leanproiq"),
           ("data", "/mnt/data"), ("bigdata", "/mnt/bigdata"), ("Root", "/")]
 SIDEBAR_W = 14
 

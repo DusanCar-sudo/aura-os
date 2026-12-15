@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# A fullscreen Sway client covers regular windows. Use an overlay there.
+if command -v aura-picker >/dev/null && ! swaymsg -t get_tree -r 2>/dev/null | jq -e '.. | objects | select(.fullscreen_mode? > 0 and .visible == true)' >/dev/null; then
+    [[ ${1:-} == --available ]] && exit 0
+    exec aura-picker "$@"
+fi
+[[ ${1:-} == --available ]] && exit 1
+if [[ ${1:-} == --entry ]]; then shift; set -- --dmenu "$@"; fi
+exec fuzzel --layer=overlay "$@"

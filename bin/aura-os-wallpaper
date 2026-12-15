@@ -113,7 +113,7 @@ cmd_pick() {
             | awk -F'\t' -v re="^ *($kinds)\$" '$2 ~ re {print $1}' \
             | sort -u | sed "s|^$HOME|~|")" || true
     choice="$(printf 'solid (theme color)\n%s\n' "$list" | sed '/^$/d' \
-              | fuzzel --dmenu --prompt 'wallpaper > ' --width 80 --lines 15)" || exit 0
+              | aura-choose --dmenu --prompt 'wallpaper > ' --width 80 --lines 15)" || exit 0
     case $choice in
         "solid (theme color)") cmd_solid ;;
         "") exit 0 ;;

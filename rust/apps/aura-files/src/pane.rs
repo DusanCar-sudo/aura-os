@@ -42,6 +42,7 @@ pub struct Pane {
 pub enum Action {
     Open(PathBuf),
     OpenDefault(PathBuf),
+    Wallpaper(PathBuf),
     Terminal,
     CopyPath(PathBuf),
     Copy(Vec<PathBuf>),
@@ -292,6 +293,10 @@ impl Pane {
                 act = Some(if e.is_dir { Action::Open(e.path.clone()) } else { Action::OpenDefault(e.path.clone()) });
                 ui.close_menu();
             }
+            if !e.is_dir && icon_name(&e.path, meta.as_ref()) == "file-image" && ui.button("Set as Wallpaper").clicked() {
+                act = Some(Action::Wallpaper(e.path.clone()));
+                ui.close_menu();
+            }
             if ui.button("Open in terminal").clicked() {
                 act = Some(Action::Terminal);
                 ui.close_menu();
@@ -520,7 +525,7 @@ pub fn icon_name(path: &Path, meta: Option<&std::fs::Metadata>) -> &'static str 
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "txt" | "md" | "log" | "rst" => "file-text",
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" => "file-image",
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif" | "heic" | "heif" | "tiff" | "tif" | "jxl" | "jfif" => "file-image",
         "pdf" => "file-pdf",
         "sh" | "rs" | "py" | "js" | "ts" | "c" | "h" | "cpp" | "go" | "toml" | "json" | "yaml" | "yml" => "code",
         "mp4" | "mkv" | "webm" | "avi" | "mov" => "media",

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Aura Relay
+Comment=Remember what matters — Today, People & Waiting for others
+Exec=/home/dusan/.local/bin/aura-relay
+Icon=/mnt/agentmem/brand/aura-circle/icons/aura-circle-cilim-256.png
+Terminal=false
+Categories=Office;
+StartupWMClass=aura-relay

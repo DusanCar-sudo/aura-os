@@ -59,7 +59,7 @@ case "${1:-}" in
                 id="$(cut -f1 <<<"$list")"
             else
                 pick="$(awk -F'\t' '{printf "%s\t%s — %s\n", $1, ($3 != "" ? $3 : $2), $2}' <<<"$list" |
-                        cut -f2 | fuzzel --dmenu --index --prompt 'bring back > ' --lines 10)" || exit 0
+                        cut -f2 | aura-choose --dmenu --index --prompt 'bring back > ' --lines 10)" || exit 0
                 id="$(sed -n "$((pick + 1))p" <<<"$list" | cut -f1)"
             fi
         fi

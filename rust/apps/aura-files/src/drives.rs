@@ -51,6 +51,8 @@ pub fn parse(mounts: &str) -> Vec<Mount> {
         }
         let label = match mp.as_str() {
             "/" => "system".to_string(),
+            "/mnt/aura-drive/gdrive" => "Google Drive".to_string(),
+            "/mnt/aura-drive/gdrive-leanproiq" => "LeanProIQ (read only)".to_string(),
             _ => Path::new(&mp).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(mp.clone()),
         };
         out.push(Mount { path: PathBuf::from(mp), label });
@@ -216,6 +218,13 @@ gvfsd-fuse /run/user/1000/gvfs fuse.gvfsd-fuse rw 0 0
         assert_eq!(paths, ["/", "/home", "/mnt/bigdata", "/mnt/usb-win11", "/run/media/user/My Stick"]);
         assert_eq!(got[0].label, "system");
         assert_eq!(got[4].label, "My Stick");
+    }
+
+    #[test]
+    fn drive_mount_labels() {
+        let drives = parse("a /mnt/aura-drive/gdrive fuse.rclone rw 0 0\nb /mnt/aura-drive/gdrive-leanproiq fuse.rclone ro 0 0");
+        assert_eq!(drives[0].label, "Google Drive");
+        assert_eq!(drives[1].label, "LeanProIQ (read only)");
     }
 
     #[test]

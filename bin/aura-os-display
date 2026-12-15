@@ -90,13 +90,13 @@ place() {   # place <left|right|above|below>: selected next to the anchor
 pick_mode() {
     local m
     m="$(outs | jq -r --arg n "$sel" '.[] | select(.name == $n) | [.modes[] | "\(.width)x\(.height)@\(.refresh/1000 | floor)Hz"] | unique | reverse | .[]' \
-        | fuzzel --dmenu --prompt "resolution $sel > " --lines 12)" || return 0
+        | aura-choose --dmenu --prompt "resolution $sel > " --lines 12)" || return 0
     [[ -n $m ]] && swaymsg "output $sel mode ${m%Hz}Hz" >/dev/null && msg="$sel → $m"
 }
 
 pick_scale() {
     local s
-    s="$(printf '1\n1.25\n1.5\n1.75\n2\n' | fuzzel --dmenu --prompt "scale $sel > " --lines 5)" || return 0
+    s="$(printf '1\n1.25\n1.5\n1.75\n2\n' | aura-choose --dmenu --prompt "scale $sel > " --lines 5)" || return 0
     [[ $s =~ ^[0-9.]+$ ]] && swaymsg "output $sel scale $s" >/dev/null && msg="$sel scale $s"
 }
 

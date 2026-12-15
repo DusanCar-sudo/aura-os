@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Aura Mouse
+Comment=Wireless mouse battery, pointer speed & cursor styles
+Exec=/home/dusan/.local/bin/aura-mouse
+Icon=/mnt/bigdata/projects/leanpro-cleaner/assets/mark.png
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=aura-mouse

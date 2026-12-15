@@ -1,12 +1,16 @@
 # Building a settings tool
 
-Every everyday setting in Aura OS is the same shape: **one vertical list you
-arrow through or click, state on the left, no forms and no REPLs**. This file
-is how to build the next one so it matches the ones that exist.
+The Settings hub lives in `rust/apps/aura-settings`. Add searchable actions
+to `items()`. Use `aura-ui` for panels with controls and `aura-choose --dmenu`
+for lists. Pass one choice per line on stdin. The picker prints the selected
+line or its original zero-based position with `--index`. Escape cancels.
 
-The rule behind the rule: *a person who does not know the command line must be
-able to do the thing.* Dropping someone into `bluetoothctl` is not a settings
-tool, it is a shell with extra steps. That is what these replaced.
+Build from `rust/` with `cargo build --release --locked --workspace`.
+Expose `target/release/aura-picker` and the native panels on PATH.
+Run `tests/test-native-menus.sh` from the repository root for an isolated
+launcher and selection test. It needs Xvfb and xdotool.
+
+## Shell tools
 
 ## The shape
 
@@ -62,11 +66,9 @@ rather than growing a second one.
 These are not style notes. Each one cost real debugging time, and each is
 invisible until you run the tool on the actual machine.
 
-1. **`--layer overlay` is mandatory.** sway stacks tiled and fullscreen
-   windows above the layer-shell `top` layer, so a menu without it opens,
-   accepts keystrokes, and draws *underneath the window* — it looks like the
-   tool silently did nothing. `menu` already passes it; do not call `fuzzel`
-   directly.
+1. **Use the shared picker.** `aura-choose` opens the Rust window normally
+   and uses the Fuzzel overlay when a fullscreen window could hide it.
+   Password prompts use the dedicated password input path.
 
 2. **Wrap every state probe in `probe`.** `bluetoothctl` blocks forever when
    no controller is present — absent hardware, or just rfkilled — and hangs

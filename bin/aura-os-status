@@ -50,12 +50,24 @@ sync_names() {
 cmd_watch() {
     local ev id n
     while IFS= read -r ev; do
-        # a new window on a desk in windows mode floats (aura-os-desk)
-        if [[ $ev == *'"change": "new"'* || $ev == *'"change":"new"'* ]] && [[ -s ${XDG_RUNTIME_DIR:-/tmp}/aura-os/windows-desks ]]; then
+        if [[ $ev == *'"change": "new"'* || $ev == *'"change":"new"'* ]]; then
             id="$(jq -r '.container.id // empty' <<<"$ev" 2>/dev/null || true)"
-            n="$(swaymsg -t get_workspaces | jq -r '.[] | select(.focused) | .num')"
-            if [[ -n $id ]] && aura-os-desk is-windows "$n" 2>/dev/null; then
-                swaymsg "[con_id=$id] floating enable, move position center" >/dev/null 2>&1 || true
+            if [[ $id =~ ^[0-9]+$ ]]; then
+                if [[ -s $rt_dir/windows-desks ]]; then
+                    n="$(swaymsg -t get_workspaces | jq -r '.[] | select(.focused) | .num')"
+                    if aura-os-desk is-windows "$n" 2>/dev/null; then
+                        swaymsg "[con_id=$id] floating enable, move position center" >/dev/null 2>&1 || true
+                    fi
+                fi
+                # The new event precedes layout and reports a zero-sized rectangle.
+                swaymsg -t get_tree | jq -r --argjson id "$id" '
+                    .. | objects | select(.id == $id and .type == "floating_con" and .fullscreen_mode == 0)
+                    | [if .border == "csd" then "border pixel 5" else empty end,
+                       if .rect.width > 1200 or .rect.height > 840 then
+                         "resize set width \([.rect.width,1200]|min) px height \([.rect.height,840]|min) px, move position center"
+                       else empty end]
+                    | select(length > 0) | "[con_id=\($id)] " + join(", ")
+                ' | while IFS= read -r cmd; do swaymsg -q "$cmd"; done || true
             fi
         fi
         # MRU tracking for the app switcher (aura-os-switch): log every

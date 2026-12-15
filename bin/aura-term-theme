@@ -72,7 +72,7 @@ pick)
         "$0" --apply-saved   # cancelled: undo the preview
         exit 0
     fi
-    n=$(names | fuzzel --dmenu --prompt 'terminal theme: ' 2>/dev/null) || exit 0
+    n=$(names | aura-choose --dmenu --prompt 'terminal theme: ' 2>/dev/null) || exit 0
     [[ -n $n ]] && exec "$0" set "$n"
     ;;
 --preview)

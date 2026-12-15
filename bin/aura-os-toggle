@@ -81,22 +81,38 @@ do_hotspot() {
     fi
 }
 
+record_live() {
+    local p
+    read -r p < "$state/record.pid" 2>/dev/null || return 1
+    [[ $p =~ ^[0-9]+$ ]] && [[ $(cat "/proc/$p/comm" 2>/dev/null) == wf-recorder ]] && ! grep -q '^State:.*(zombie)' "/proc/$p/status" 2>/dev/null
+}
+
 do_record() {
-    if pid_of record; then
-        kill -INT "$(cat "$state/record.pid")"; rm -f "$state/record.pid"
-        notify "Record" "saved to ~/Videos"
-    elif command -v wf-recorder >/dev/null; then
-        mkdir -p "$HOME/Videos"
-        # two monitors? record the focused one
-        out="$(swaymsg -t get_outputs 2>/dev/null | jq -r '
-            .[] | select(.focused) | .name' | head -n1)"
-        [ -n "$out" ] && out="-o $out"
-        nohup wf-recorder -a $out -f "$HOME/Videos/aura-$(date +%Y%m%d-%H%M%S).mp4" \
-            >/dev/null 2>&1 &
-        echo $! > "$state/record.pid"
-        notify "Record" "recording…"
+    local dest="$HOME/Downloads/Recordings" file out p
+    local -a opts=()
+    if [[ -f "$state/record.pid" ]] && record_live; then
+        read -r p < "$state/record.pid"
+        file=$(cat "$state/record.file" 2>/dev/null)
+        kill -INT "$p" || return 1
+        for ((i=0;i<60;i++)); do record_live || break; sleep .1; done
+        if record_live; then notify Record 'Still finalizing the recording'; return; fi
+        rm -f "$state/record.pid"
+        if [[ -s "$file" ]] && ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$file" 2>/dev/null | grep -q '[0-9]'; then
+            notify Record "Saved: $file"
+        else notify Record 'No playable video was saved; see record.log in the Aura state folder'; fi
     else
-        notify "Record" "wf-recorder is not installed"
+        rm -f "$state/record.pid"
+        command -v wf-recorder >/dev/null || { notify Record 'wf-recorder is missing'; return 1; }
+        mkdir -p "$dest" && [[ -w "$dest" ]] || { notify Record "Cannot write to $dest"; return 1; }
+        out=$(swaymsg -t get_workspaces -r | jq -r '.[] | select(.focused) | .output' | head -n1)
+        [[ -n $out ]] || { notify Record 'Cannot identify focused display'; return 1; }
+        opts=(-o "$out")
+        file="$dest/aura-$(date +%Y%m%d-%H%M%S-%N).mp4"
+        nohup wf-recorder -a "${opts[@]}" -f "$file" </dev/null >"$state/record.log" 2>&1 &
+        p=$!; printf '%s\n' "$p" > "$state/record.pid"; printf '%s\n' "$file" > "$state/record.file"
+        sleep .45
+        if record_live; then notify Record 'Recording the focused screen. Click again to save.'
+        else rm -f "$state/record.pid"; notify Record 'Recorder failed to start; see record.log in the Aura state folder'; return 1; fi
     fi
 }
 
@@ -118,7 +134,7 @@ case "${2:-}" in
         case "${1:-}" in
             silent)  { silent_on || dnd_on; } && t="on" || t="off"; printf '{"text": "\\uf0f3", "class": "%s"}' "$t" ;;
             hotspot) hotspot_on && t="on" || t="off"; printf '{"text": "\\ue1ce", "class": "%s"}' "$t" ;;
-            record)  pid_of record && t="on" || t="off"; printf '{"text": "\\uf192", "class": "%s"}' "$t" ;;
+            record)  [[ -f "$state/record.pid" ]] && record_live && t="on" || t="off"; printf '{"text": "\\uf192", "class": "%s"}' "$t" ;;
             cast)    pid_of cast   && t="on" || t="off"; printf '{"text": "\\uf26c", "class": "%s"}' "$t" ;;
             *) echo '{}' ;;
         esac

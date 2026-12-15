@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Aura Drive
+Comment=Open Google Drive and monitor transfers
+Icon=folder-remote
+Exec=aura-drive
+Terminal=false
+Categories=Network;FileTransfer;

@@ -22,7 +22,7 @@ case "${1:-}" in
         jq -cn --arg t "clip $n" --arg tip "last $max copies — click: pick, right-click: clear" \
             '{text:$t, tooltip:$tip}' ;;
     pick)
-        choice="$(cliphist list | fuzzel --dmenu --prompt 'clip ' --width 80 --lines 20)" || exit 0
+        choice="$(cliphist list | aura-choose --dmenu --prompt 'clip ' --width 80 --lines 20)" || exit 0
         [[ -n $choice ]] && printf '%s' "$choice" | cliphist decode | wl-copy ;;
     clear) cliphist wipe; poke ;;
     *) sed -n '3,8p' "$0" >&2; exit 2 ;;

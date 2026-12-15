@@ -2,7 +2,8 @@
 # aura-os-shot — screenshots (task 004): saved to ~/Pictures/Screenshots
 # and put on the clipboard as an image (paste anywhere). mako confirms.
 #
-#   Print          whole screen
+#   Print          the laptop panel (Lenovo eDP) — NOT both displays stitched
+#   Super+Print    every display stitched into one image
 #   Shift+Print    draw a rectangle (slurp crosshair)
 #   Ctrl+Print     the focused window (its geometry from sway's tree)
 set -euo pipefail
@@ -16,16 +17,29 @@ rect_of_focused() {   # "x,y WxH" — sway marks exactly one node focused
         "\(.x),\(.y) \(.width)x\(.height)"'
 }
 
+default_output() {  # laptop panel first (eDP/LVDS/DSI), else focused, else first
+    swaymsg -rt get_outputs | jq -r '
+        (map(select(.name | test("^(eDP|LVDS|DSI)"))) | map(.name)[0])
+        // (map(select(.focused)) | map(.name)[0])
+        // (map(.name)[0]) // empty'
+}
+
 case "${1:-full}" in
-    full)   grim "$file" ;;
+    full)   grim -o "$(default_output)" "$file" ;;
+    all)    grim "$file" ;;
     region) rec="$(slurp)" || exit 0                 # Esc = cancel
             grim -g "$rec" "$file" ;;
     window) grim -g "$(rect_of_focused)" "$file" ;;
-    *) echo "usage: aura-os-shot [full|region|window]" >&2; exit 2 ;;
+    *) echo "usage: aura-os-shot [full|all|region|window]" >&2; exit 2 ;;
 esac
 
 # wl-copy stays alive to serve the image: detach its stdio or callers
 # that hold our pipes (sway exec, scripts) block until it exits.
 wl-copy < "$file" >/dev/null 2>&1
-notify-send -a "aura-os-shot" -u normal -i "$file" \
-    "Screenshot saved" "${file/#$HOME/\~} · copied to clipboard"
+
+# Confirmation is best-effort only: the shot already succeeded, so a missing
+# or dead notification daemon must never fail the script (set -e).
+if ! notify-send -a "aura-os-shot" -u normal -i "$file" \
+    "Screenshot saved" "${file/#$HOME/\~} · copied to clipboard" 2>/dev/null; then
+    echo "aura-os-shot: saved $file (notifications unavailable)" >&2
+fi

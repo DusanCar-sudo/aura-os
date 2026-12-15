@@ -1,0 +1,87 @@
+#!/usr/bin/python3
+"""View Aura Drive transfers over the user's private rclone sockets."""
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk
+
+DRIVES = {"gdrive": "Google Drive", "gdrive-leanproiq": "LeanProIQ · read only"}
+
+
+def stats(remote, method):
+    sock = Path(GLib.get_user_runtime_dir()) / f"aura-drive-{remote}/control.sock"
+    return json.loads(subprocess.check_output(
+        ["curl", "-fs", "--max-time", "2", "--unix-socket", str(sock),
+         "-X", "POST", "http://localhost/" + method]))
+
+
+def summary(cache, core):
+    if cache["outOfSpace"]:
+        return "Cache full — pause new copies and free space on bigdata."
+    lines = [f'{cache["uploadsQueued"]} queued   ·   {cache["uploadsInProgress"]} uploading']
+    if cache["erroredFiles"] or core["errors"]:
+        lines.append(f'{cache["erroredFiles"]} cache errors   ·   {core["errors"]} errors since start')
+    for item in core.get("transferring", [])[:6]:
+        progress = item.get("percentage", -1)
+        rate = (item.get("speedAvg") or 0) / 1048576
+        eta = item.get("eta")
+        lines.append(f'{Path(item["name"]).name}  ' +
+                     (f'{progress}%   ' if progress >= 0 else '') + f'{rate:.1f} MiB/s' +
+                     (f'   {int(eta)}s left' if eta is not None else ''))
+    return "\n".join(lines)
+
+
+def activate(app):
+    if app.get_active_window():
+        app.get_active_window().present()
+        return
+    win = Gtk.ApplicationWindow(application=app, title="Aura Drive", default_width=485)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    for edge in ("top", "bottom", "start", "end"):
+        getattr(box, "set_margin_" + edge)(20)
+    win.set_child(box)
+    labels = {}
+    for key, name in DRIVES.items():
+        button = Gtk.Button(label=name)
+        button.connect("clicked", open_drive, key)
+        box.append(button)
+        labels[key] = Gtk.Label(label="Checking…", xalign=0, wrap=True, max_width_chars=60)
+        box.append(labels[key])
+    box.append(Gtk.Separator())
+    box.append(Gtk.Label(label="Copy files into Google Drive. Keep originals until the queue clears and you verify the cloud copy.", wrap=True, xalign=0, max_width_chars=55))
+
+    def poll():
+        for key, label in labels.items():
+            try:
+                text = summary(stats(key, "vfs/stats")["diskCache"], stats(key, "core/stats"))
+            except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+                text = "Status unavailable. Check the mount and connection."
+            GLib.idle_add(label.set_text, text)
+        GLib.timeout_add_seconds(2, refresh)
+
+    def refresh():
+        if win.get_visible():
+            threading.Thread(target=poll, daemon=True).start()
+        return False
+
+    win.present()
+    refresh()
+
+
+def open_drive(button, key):
+    path = "/mnt/aura-drive/" + key
+    if os.path.ismount(path):
+        subprocess.Popen(["xdg-open", path])
+    else:
+        button.set_label("Disconnected — " + DRIVES[key])
+
+
+if __name__ == "__main__":
+    app = Gtk.Application(application_id="org.aura.Drive")
+    app.connect("activate", activate)
+    app.run()

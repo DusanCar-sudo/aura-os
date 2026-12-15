@@ -1,40 +1,43 @@
 #!/usr/bin/env bash
-# aura-os-settings — one text menu for every system setting (Super+,).
+# aura-os-settings — native hub and advanced menu for every system setting (Super+,).
 # Each entry opens the right tool in a floating aura-term (app_id
 # aura-float). A dev OS: TUIs and plain files, no settings daemon.
 #
-#   aura-os-settings          pick from the menu
+#   aura-os-settings          open Settings
 #   aura-os-settings <item>   open one directly (sound, wifi, ...)
 set -euo pipefail
 
 float() { exec aura-term --app-id=aura-float -e "$@"; }
 hold()  { float sh -c "$1; printf '\n[any key]'; read -rsn1"; }
 
-items="setup       language, keyboard, time, wifi, name  (tiles)
-sound       volume, outputs, microphones   (list)
-wifi        networks, password, saved      (list)
-bluetooth   pair and connect headphones    (list)
-mixer       per-stream routing             (wiremix)
-netmanual   VPN, ethernet, advanced        (nmtui)
-display     arrange screens, resolution, scale  (Super+P)
-profile     performance / balanced / power-saver  (Super+Shift+P)
-keyboard    layouts us / sr latin / sr cyrillic
-theme       color combos: neon-night, cyan-grid, neon-day, and 8 more
-wallpaper   solid theme color or an image
-tab color   color of the current desk's tab
-keys        every key binding              (read)
-snapshots   system snapshots, roll back    (snapper)
-updates     update all packages            (snapshot, then pacman -Syu)
-sidebar     recent list: recent or frequent
-apps        app menu order: most used first, or A to Z
-ram         what uses memory now           (aura-os-bench)
-llm         local model: is it up, how fast (test)
-power       reboot, shut down, log out
-about       Aura OS version and repo"
+items="setup       Language, keyboard & time
+sound       Output & microphone
+wifi        Networks & saved connections
+bluetooth   Pair or connect devices
+mixer       Route individual apps
+netmanual   VPN & Ethernet
+display     Resolution, scale & position
+profile     Performance & battery
+keyboard    Active layouts
+input       Repeat, Caps Lock, Num Lock
+theme       System colors
+wallpaper   Solid color, image or video
+tab         Workspace color
+keys        Keyboard shortcuts
+snapshots   List recovery snapshots
+updates     Snapshot & update packages
+sidebar     Recent or frequent items
+apps        Application menu order
+ram         Memory usage
+llm         Local model speed test
+power       Restart, shut down or sign out
+about       Aura OS version"
 
 pick="${1:-}"
-if [[ -z $pick ]]; then
-    pick="$(printf '%s\n' "$items" | fuzzel --dmenu --prompt 'settings > ' --width 64 --lines 18)" || exit 0
+if [[ -z $pick ]] && command -v aura-settings >/dev/null && aura-choose --available; then exec aura-settings; fi
+if [[ -z $pick || $pick == advanced ]]; then
+    pick="$(printf '%s\n' "$items" | aura-choose --dmenu --prompt 'Advanced settings' --width 64 --lines 18)" || exit 0
+    [[ -n $pick ]] || exit 0
     pick="${pick%% *}"
 fi
 
@@ -48,6 +51,7 @@ case $pick in
     netmanual) float nmtui ;;
     display)   exec aura-os-display ;;
     profile)   exec aura-os-profile ;;
+    input)     exec "$(dirname "$(readlink -f "$HOME/.local/bin/aura-menu")")/aura-keyboard" ;;
     keyboard)  hold "swaymsg -t get_inputs | jq -r '.[] | select(.type==\"keyboard\") | \"\\(.identifier): \\(.xkb_active_layout_name)\"' | sort -u; echo; echo 'switch: Alt+Shift   (layouts set in config/sway/config)'" ;;
     theme)     exec aura-os-theme pick ;;
     wallpaper) exec aura-os-wallpaper pick ;;
@@ -55,7 +59,7 @@ case $pick in
     keys)      float sh -c "grep -h '^bindsym' ~/.config/sway/config ~/.config/sway/config.d/*.conf | sed 's/^bindsym //; s/\\\$mod/Super/' | less" ;;
     snapshots) hold "sudo snapper -c root list | tail -n 15; echo; echo 'take one: aura-os-snapshot \"msg\"    roll back: aura-os-reset <n>'" ;;
     updates)   hold "aura-os-snapshot 'before system update' && sudo pacman -Syu" ;;
-    sidebar)   m="$(printf 'recent\nfrequent\n' | fuzzel --dmenu --prompt "list mode ($(aura-os-recent mode)) > " --lines 2)" || exit 0
+    sidebar)   m="$(printf 'recent\nfrequent\n' | aura-choose --dmenu --prompt "list mode ($(aura-os-recent mode)) > " --lines 2)" || exit 0
                aura-os-recent mode "$m" >/dev/null ;;
     apps)      exec aura-os-apps sort pick ;;
     ram)       hold "aura-os-bench" ;;

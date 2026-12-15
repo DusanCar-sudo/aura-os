@@ -42,7 +42,7 @@ status_line() {
 pick_device() {   # pick_device <kind: Sinks|Sources>
     local section pick id
     section="$(wpctl status 2>/dev/null | sed -n "/$1:/,/^[A-Z]/p" | sed -E 's/^\s+//; s/\s+\[vol[^]]*\]//') "
-    pick="$(grep -E '^[0-9]+\.' <<<"$section" | fuzzel --dmenu --prompt "$2 > " --width 72 --lines 10)" || return 0
+    pick="$(grep -E '^[0-9]+\.' <<<"$section" | aura-choose --dmenu --prompt "$2 > " --width 72 --lines 10)" || return 0
     id="${pick%%.*}"
     [[ -n $id ]] && wpctl set-default "$id" >/dev/null
 }
@@ -52,7 +52,7 @@ menu() {
     status=$(status_line)
     choice="$(printf '%s\n<b>──────────</b>\n<span foreground="%s">volume  + 5%%</span>\n<span foreground="%s">volume  − 5%%</span>\n<span foreground="%s">toggle output mute</span>\n<span foreground="%s">toggle mic mute</span>\noutput device…\nmicrophone input…\n<span foreground="%s">open wiremix (full mixer)</span>\n\n%s\n' \
                 "$status" "$TEAL" "$TEAL" "$LIME" "$LIME" "$MAG" "$status" |
-        fuzzel --dmenu --prompt 'vol > ' --width 64 --lines 12)" || return 0
+        aura-choose --dmenu --prompt 'vol > ' --width 64 --lines 12)" || return 0
     choice="$(strip <<<"$choice")"
     case $choice in
         *"+ 5%"*)   wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;

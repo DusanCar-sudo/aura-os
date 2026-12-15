@@ -11,7 +11,7 @@
 //!    Catppuccin Mocha or Latte.
 //!
 //! Either way the app ends up with one [`Palette`]. Nothing is decorative:
-//! hairline borders, no shadows, no gradients, no animation. A screen is a
+//! hairline borders, no shadows, no gradients, brief transitions. A screen is a
 //! rectangle with a border, the way it would be drawn in a terminal.
 
 use std::path::PathBuf;
@@ -826,12 +826,12 @@ pub fn apply(ctx: &egui::Context, theme: &ThemeId) {
     v.widgets.open.fg_stroke = Stroke::new(1.0_f32, pal.text);
 
     style.visuals = v;
-    style.spacing.item_spacing = vec2(8.0, 8.0);
+    style.spacing.item_spacing = vec2(7.0, 4.0);
     style.spacing.button_padding = vec2(10.0, 4.0);
     style.spacing.window_margin = Margin::same(0);
     style.spacing.interact_size.y = 24.0;
     // Terminals don't ease.
-    style.animation_time = 0.0;
+    style.animation_time = 0.12;
     // Tools, not documents: text isn't selectable, so hovering a row shows
     // the pointing hand of something you can click, never a text I-beam.
     style.interaction.selectable_labels = false;

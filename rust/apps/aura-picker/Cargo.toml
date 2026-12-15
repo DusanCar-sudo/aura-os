@@ -1,0 +1,10 @@
+[package]
+name = "aura-picker"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aura-ui = { path = "../../crates/aura-ui" }
+eframe = { workspace = true }
+egui = { workspace = true }
+gio = "0.20"

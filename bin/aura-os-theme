@@ -299,7 +299,7 @@ case "${1:-}" in
     pick)    if [[ -t 0 && -t 1 ]] && command -v aura-term-choose >/dev/null; then
                  n="$(names | aura-term-choose --title 'System theme' --current "$(current)")" || exit 0
              else
-                 n="$(names | fuzzel --dmenu --prompt "theme ($(current)) > " --lines 8)" || exit 0
+                 n="$(names | aura-choose --dmenu --prompt "theme ($(current)) > " --lines 8)" || exit 0
              fi
              [[ -n $n ]] && apply "$n" ;;
     current) current ;;

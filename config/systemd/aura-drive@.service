@@ -1,0 +1,25 @@
+[Unit]
+Description=Aura Drive (%i)
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+UMask=0077
+Environment=READ_ONLY=true
+RuntimeDirectory=aura-drive-%i
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/mountpoint -q /mnt/bigdata
+ExecStartPre=/usr/bin/mkdir -p /mnt/aura-drive/%i
+ExecStart=/usr/bin/rclone mount %i: /mnt/aura-drive/%i --read-only=${READ_ONLY} \
+    --cache-dir=/mnt/bigdata/.cache/aura-drive/%i --vfs-cache-mode=writes \
+    --vfs-cache-max-size=12G --vfs-cache-min-free-space=20G --vfs-cache-max-age=1h \
+    --vfs-write-back=3s --dir-cache-time=5m --poll-interval=1m \
+    --transfers=4 --tpslimit=8 --drive-chunk-size=16M --drive-use-trash \
+    --rc --rc-addr=unix://%t/aura-drive-%i/control.sock
+ExecStopPost=-/usr/bin/rmdir /mnt/aura-drive/%i
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

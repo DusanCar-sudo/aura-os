@@ -184,7 +184,7 @@ open_item() {   # open_item <kind> <value>
 cmd_pick() {
     local items choice n
     items="$(ranked | head -n 200)" || true
-    choice="$(printf '%s\n' "$items" | pretty | fuzzel --dmenu --index --prompt "$(mode) > " --width 80 --lines 20)" || exit 0
+    choice="$(printf '%s\n' "$items" | pretty | aura-choose --dmenu --index --prompt "$(mode) > " --width 80 --lines 20)" || exit 0
     [[ $choice =~ ^[0-9]+$ ]] || exit 0
     n=$((choice + 1))
     IFS=$'\t' read -r kind value < <(printf '%s\n' "$items" | sed -n "${n}p")

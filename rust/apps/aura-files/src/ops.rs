@@ -103,8 +103,14 @@ fn paste_one(p: &Path, to: &Path, cut: bool) -> std::io::Result<()> {
     }
     let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let dst = free_name(to, &name);
-    if cut && std::fs::rename(p, &dst).is_ok() {
-        return Ok(());
+    if cut {
+        if std::fs::rename(p, &dst).is_ok() {
+            return Ok(());
+        }
+        // A successful cached write is not confirmation of a cloud upload.
+        if p.canonicalize()?.starts_with("/mnt/aura-drive") || to.canonicalize()?.starts_with("/mnt/aura-drive") {
+            return Err(std::io::Error::other("Drive move failed. Copy instead and verify before deleting the original."));
+        }
     }
     if p.is_dir() && !p.is_symlink() {
         copy_dir(p, &dst)?;

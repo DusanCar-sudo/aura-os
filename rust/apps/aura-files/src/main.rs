@@ -153,6 +153,10 @@ impl App {
                 self.pane().go(p);
                 self.after_nav();
             }
+            Action::Wallpaper(p) => {
+                self.status = ops::launch("aura-set-wallpaper", &[p.display().to_string()], None)
+                    .err().unwrap_or_else(|| "Setting wallpaper…".into());
+            }
             Action::OpenDefault(p) => {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 let text_ext = matches!(p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("txt" | "md" | "log" | "conf" | "toml" | "json" | "sh" | "rs" | "py" | "yml" | "yaml"));

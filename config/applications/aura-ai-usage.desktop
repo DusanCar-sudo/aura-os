@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aura AI Usage
+Comment=Check Antigravity AI quotas across all Google accounts and switch active profile
+Exec=aura-ai-usage
+Icon=aura-ai-usage
+Terminal=false
+Categories=System;Monitor;
+Keywords=ai;usage;quota;google;antigravity;agy;claude;gemini;
+StartupWMClass=aura-ai-usage

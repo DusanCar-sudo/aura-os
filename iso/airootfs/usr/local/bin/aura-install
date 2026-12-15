@@ -7,7 +7,7 @@
 #   aura      (btrfs, the system)     AURABOOT (FAT32, /boot, XBOOTLDR)
 # plus the disk's existing EFI partition (reused, never formatted), so
 # Ubuntu / Windows next to it keep booting. Optional: DATA and bigdata
-# partitions get mounted, and the Aura OS repo is copied from DATA.
+# partitions are left alone. The desktop source comes from the ISO.
 #
 # The heavy part (desktop, aura-term, aura-code) runs by itself on the
 # first boot: aura-os-firstboot, then it restarts into the desktop.
@@ -89,18 +89,30 @@ online() { ping -c1 -W3 archlinux.org >/dev/null 2>&1; }
 
 # ------------------------------------------------------------- the disk
 find_parts() {
-    ROOT=$(blkid -L aura 2>/dev/null); BOOT=$(blkid -L AURABOOT 2>/dev/null)
-    DATA=$(blkid -L DATA 2>/dev/null); BIG=$(blkid -L bigdata 2>/dev/null)
-    ESP=""; DISK=""
-    [[ -n $ROOT ]] || return 1
-    DISK=/dev/$(lsblk -no pkname "$ROOT" | head -n1)
-    ESP=$(lsblk -lnpo NAME,PARTTYPE "$DISK" \
-        | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1; exit}')
-    [[ -n $BOOT && -n $ESP ]]
+    local roots boots esps part
+    [[ -d /sys/firmware/efi ]] || return 1
+    mapfile -t roots < <(blkid -c /dev/null -t LABEL=aura -o device)
+    mapfile -t boots < <(blkid -c /dev/null -t LABEL=AURABOOT -o device)
+    (( ${#roots[@]} == 1 && ${#boots[@]} == 1 )) || return 1
+    ROOT=${roots[0]}; BOOT=${boots[0]}
+    DISK=$(lsblk -dnpo PKNAME "$ROOT")
+    [[ -b $DISK && $(lsblk -dnpo PKNAME "$BOOT") == "$DISK" ]] || return 1
+    [[ $(lsblk -dno FSTYPE "$ROOT") == btrfs && $(lsblk -dno FSTYPE "$BOOT") == vfat ]] || return 1
+    [[ $(lsblk -dno PARTTYPE "$BOOT") == bc13c2ff-59e6-4262-a352-b275fd6f7172 ]] || return 1
+    mapfile -t esps < <(lsblk -lnpo NAME,PARTTYPE "$DISK" |
+        awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1}')
+    (( ${#esps[@]} == 1 )) || return 1
+    ESP=${esps[0]}
+    [[ $ROOT != "$ESP" && $(lsblk -dno FSTYPE "$ESP") == vfat ]] || return 1
+    for part in "$ROOT" "$BOOT" "$ESP"; do
+        [[ $(lsblk -dno TYPE "$part") == part && -z $(lsblk -no MOUNTPOINTS "$part") ]] || return 1
+    done
+    ! mountpoint -q /mnt
 }
 
 # ------------------------------------------------------------- state
-NAME=dusan; PASS=""; ZONE=""; WIFI=""; WIFI_PSK=""
+EXTRAS=()
+NAME=aura; PASS=""; ZONE=""; WIFI=""; WIFI_PSK=""
 KEY_NAME=""; KEY=""   # Aura's model provider key → ~/.aura/keys.json
 HOST=aura
 
@@ -238,30 +250,12 @@ install_all() {
 
     step "installing the base system (5–10 minutes)"
     run pacstrap -K $M base linux "${fw[@]}" $ucode btrfs-progs networkmanager sudo git vim \
-        openssh sof-firmware zram-generator man-db terminus-font mesa $gpu power-profiles-daemon \
+        openssh sof-firmware zram-generator man-db terminus-font mesa $gpu power-profiles-daemon "${EXTRAS[@]}" \
         || { fail "installing packages (is the internet on?)"; return; }
     ok "base system"
 
-    # linux-firmware-amdgpu 20260910-1 breaks the Radeon 680M (Rembrandt):
-    # DMCUB error flood, slow boot, glitches. Use 20260810-2 and hold it
-    # until Arch ships a fixed one (then drop IgnorePkg).
-    if lspci 2>/dev/null | grep -qiE '(vga|display).*(amd|ati)'; then
-        step "graphics firmware fix (AMD)"
-        run arch-chroot $M pacman -U --noconfirm \
-            https://archive.archlinux.org/packages/l/linux-firmware-amdgpu/linux-firmware-amdgpu-20260810-2-any.pkg.tar.zst \
-            && sed -i 's/^#\?IgnorePkg *=.*/IgnorePkg = linux-firmware-amdgpu/' $M/etc/pacman.conf \
-            && grep -q '^IgnorePkg = linux-firmware-amdgpu' $M/etc/pacman.conf \
-            && ok "graphics firmware 20260810-2 (the 20260910 one breaks this GPU)" \
-            || ok "graphics firmware fix skipped (download failed) - the screen may flicker"
-    fi
-
     step "setting up: time, language, user, network"
     genfstab -U $M >> $M/etc/fstab
-    {
-        [[ -n $DATA ]] && echo "UUID=$(blkid -s UUID -o value "$DATA") /mnt/data    ext4 defaults,nofail 0 2"
-        [[ -n $BIG ]]  && echo "UUID=$(blkid -s UUID -o value "$BIG") /mnt/bigdata ext4 defaults,nofail 0 2"
-    } >> $M/etc/fstab
-    mkdir -p $M/mnt/data $M/mnt/bigdata
     printf 'KEYMAP=us\nFONT=ter-124b\n' > $M/etc/vconsole.conf
     echo "$HOST" > $M/etc/hostname
     sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' $M/etc/locale.gen
@@ -297,19 +291,8 @@ install_all() {
     ok "boot menu: Aura adOS$( [[ -f $M/efi/loader/entries/ubuntu.conf ]] && echo ' + Ubuntu')"
 
     step "copying Aura OS"
-    local src="" d
-    if [[ -n $DATA ]]; then
-        run mount --mkdir -o ro "$DATA" /run/aura-data && [[ -d /run/aura-data/aura-os ]] && src=/run/aura-data/aura-os
-    fi
-    [[ -z $src && -d /usr/share/aura-os-src ]] && src=/usr/share/aura-os-src
-    d=$M/home/$NAME/aura-os
-    if [[ -n $src ]]; then
-        run rsync -a --exclude 'vm/*.qcow2' --exclude 'vm/*.iso' --exclude 'vm/*.fd' \
-            --exclude 'term/build*' --exclude '.claude/' "$src/" "$d/"
-    else
-        run arch-chroot $M sudo -u "$NAME" git clone https://github.com/DusanCar-sudo/aura-os "/home/$NAME/aura-os"
-    fi
-    umount /run/aura-data 2>/dev/null
+    local d=$M/home/$NAME/aura-os
+    run rsync -a /usr/share/aura-os-src/ "$d/" || { fail "copying Aura OS"; return; }
     [[ -f $d/install/03-sway.sh ]] || { fail "copying Aura OS"; return; }
     # The copy inside the ISO loses its executable bits (archiso sets 644
     # on unlisted files): every script with a #! line gets +x back.
@@ -317,13 +300,6 @@ install_all() {
     while IFS= read -r -d '' f; do
         [[ $(head -c2 "$f" 2>/dev/null) == '#!' ]] && chmod +x "$f"
     done < <(find "$d" -type f -not -path '*/.git/*' -size -2M -print0)
-    # shared memories (Claude + Aura) when the bigdata disk has them
-    local mem=/mnt/bigdata/moved-from-system/home-$NAME
-    if [[ -n $BIG ]]; then
-        install -d $M/home/$NAME/.claude/projects/-home-$NAME $M/home/$NAME/.aura
-        ln -sfn "$mem/.claude/projects/-home-$NAME/memory" $M/home/$NAME/.claude/projects/-home-$NAME/memory
-        ln -sfn "$mem/.aura/memory" $M/home/$NAME/.aura/memory
-    fi
     if [[ -n $KEY ]]; then
         install -d -m 700 $M/home/$NAME/.aura
         printf '{\n  "%s": "%s"\n}\n' "$KEY_NAME" "$KEY" > $M/home/$NAME/.aura/keys.json
@@ -370,11 +346,25 @@ UNIT
 }
 
 # ------------------------------------------------------------- main
-if ! find_parts; then
-    say "$BAD" "No space prepared for Aura was found (partitions labelled 'aura' and 'AURABOOT').
-  Nothing was changed. Prepare them first, then start the stick again."
-    exec bash -l
-fi
+plan_apps() {
+    local selected
+    stty echo
+    if selected=$(/usr/local/bin/aurora-apps "${EXTRAS[@]}"); then
+        read -ra EXTRAS <<<"$selected"
+    fi
+    stty -echo
+}
+
+while ! find_parts; do
+    menu "Preview only. Installation needs UEFI and prepared, unmounted
+  aura (Btrfs), AURABOOT (FAT XBOOTLDR) and EFI on one disk.
+  Nothing has been formatted." "Explore apps with Aurora" "Wi-Fi" "Check disks again" "Exit to live shell"
+    case $PICK in
+        0) plan_apps ;;
+        1) t_wifi ;;
+        3) exit 0 ;;
+    esac
+done
 online && guess_zone
 [[ -z $ZONE ]] && ZONE=UTC
 
@@ -387,6 +377,7 @@ while :; do
         "$(printf '%-12s %s' 'Time zone' "$ZONE")"
         "$(printf '%-12s %s' 'Aura key'  "$([[ -n $KEY ]] && echo "${KEY_NAME%_API_KEY} set" || echo 'add one (optional)')")"
         "$(printf '%-12s %s' 'Where'     "$(lsblk -no SIZE "$ROOT" | tr -d ' ') prepared for Aura on $(basename "$DISK")")"
+        "Aurora       Choose optional apps (${#EXTRAS[@]})"
         "▶  Install Aura adOS"
         "   Turn off"
     )
@@ -402,11 +393,22 @@ while :; do
     boot    $BOOT  ($(lsblk -no SIZE "$BOOT" | tr -d ' '))
     menu    $ESP   (shared EFI, not formatted)
   Everything else on the disk is left untouched." ;;
-        6)  if ! online; then say "$Y" "Connect to the internet first (Wi-Fi)."; continue; fi
+        6) plan_apps ;;
+        7)  if ! online; then say "$Y" "Connect to the internet first (Wi-Fi)."; continue; fi
             if [[ -z $PASS ]]; then say "$Y" "Choose a password first."; continue; fi
             # "No" is preselected: a stray Enter never starts an install
-            MENU_START=1 menu "Install now? $ROOT and $BOOT will be erased. Nothing else changes." "Yes, install" "No, go back"
-            (( PICK == 0 )) && install_all ;;
-        7)  menu "Turn off the computer?" "Yes" "No"; (( PICK == 0 )) && poweroff ;;
+            local_targets="$ROOT $BOOT $ESP"
+            MENU_START=1 menu "Erase $ROOT (including home) and $BOOT?
+  Update boot files on $ESP without formatting it.
+  Optional apps: ${EXTRAS[*]:-none}" "Yes, install" "No, go back"
+            if (( PICK == 0 )); then
+                if find_parts && [[ $local_targets == "$ROOT $BOOT $ESP" ]]; then
+                    install_all
+                else
+                    say "$BAD" "Disk layout changed or busy. Restart the installer."
+                    exit 1
+                fi
+            fi ;;
+        8)  menu "Turn off the computer?" "Yes" "No"; (( PICK == 0 )) && poweroff ;;
     esac
 done

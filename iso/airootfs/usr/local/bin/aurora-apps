@@ -1,0 +1,131 @@
+#!/usr/bin/python3
+"""Plan optional apps only. stdout is reserved for the approved package list."""
+import getpass
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+APPS = {
+    "firefox": "Web browsing", "chromium": "Web browsing",
+    "thunderbird": "Email", "libreoffice-fresh": "Documents and spreadsheets",
+    "blender": "3D modeling", "godot": "Game development",
+    "krita": "Painting", "gimp": "Photos", "inkscape": "Vector art",
+    "kdenlive": "Video editing", "obs-studio": "Recording and streaming",
+    "audacity": "Audio editing", "mpv": "Video playback", "code": "Code editor",
+}
+PROMPT = """You are Aurora, the Aura adOS installer guide. Answer briefly.
+Only suggest optional apps from the provided catalog. Respect exclusions.
+For questions alone leave the selection unchanged. You cannot change disks,
+required packages or credentials. Return JSON with exactly two keys:
+reply (plain text) and selected (complete array of desired package names)."""
+
+
+def show(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def safe(text):
+    return ' '.join(''.join(c if c.isprintable() else ' ' for c in text).split())[:500]
+
+
+def api(key, route, *args, data=None):
+    # Keep the credential out of process arguments and the installed system.
+    if not re.fullmatch(r'[a-zA-Z0-9_-]+', key):
+        raise ValueError
+    with tempfile.TemporaryFile() as headers:
+        headers.write(f'Authorization: Bearer {key}\n'.encode())
+        headers.seek(0)
+        raw = subprocess.run(
+            ['curl', '-qfsS', '--max-time', '45', '-H', f'@/proc/self/fd/{headers.fileno()}',
+             *args, 'https://api.openai.com/v1/' + route],
+            input=data, stdout=subprocess.PIPE, check=True, pass_fds=(headers.fileno(),))
+    return json.loads(raw)
+
+
+def listen(key):
+    show("Recording 8 seconds now. Speak your app preferences.")
+    with tempfile.TemporaryDirectory() as folder:
+        wav = Path(folder) / 'voice.wav'
+        subprocess.run(['arecord', '-q', '-D', 'plughw:0,0', '-f', 'S16_LE',
+                        '-r', '16000', '-c', '1', '-d', '8', str(wav)], check=True, timeout=12)
+        return safe(api(key, 'audio/transcriptions', '-F', 'model=gpt-transcribe',
+                        '-F', f'file=@{wav}')['text'])
+
+
+def checked(names):
+    if not isinstance(names, list) or not all(isinstance(n, str) and n in APPS for n in names):
+        raise ValueError
+    return set(names)
+
+
+def suggest(key, request, current):
+    payload = dict(model="gpt-5-mini", store=False,
+                   response_format={"type": "json_object"},
+                   messages=[{"role": "system", "content": PROMPT},
+                             {"role": "user", "content": json.dumps(dict(
+                                 catalog=APPS, selected=sorted(current), request=request))}])
+    result = api(key, "chat/completions", "-H", "Content-Type: application/json",
+                 "--data-binary", "@-", data=json.dumps(payload).encode())
+    plan = json.loads(result["choices"][0]["message"]["content"])
+    return safe(plan["reply"]), checked(plan["selected"])
+
+
+def main():
+    current = checked(sys.argv[1:])
+    key = None
+    while True:
+        show("\033[2J\033[HAURA adOS    /    Aurora    /    Optional apps\n")
+        for i, (name, description) in enumerate(APPS.items(), 1):
+            show(f" {i:2}  [{'x' if name in current else ' '}] {name:19} {description}")
+        show("\nNumbers toggle apps locally. Type ai to chat or mic to speak.")
+        show("Type save to accept this list or back to discard changes.")
+        command = input().strip()
+        if command == 'back':
+            return 1
+        if command == 'save':
+            print(' '.join(sorted(current)))
+            return 0
+        if command.isascii() and command.isdigit() and len(command) <= 2 and 1 <= int(command) <= len(APPS):
+            current ^= {list(APPS)[int(command)-1]}
+            continue
+        if command not in ('mic', 'ai'):
+            continue
+        if not key:
+            show("Optional OpenAI API use may cost money. Requests and app choices go to OpenAI.")
+            show("Mic sends eight seconds of audio. Never include personal data or passwords.")
+            key = getpass.getpass("Temporary OpenAI API key (Enter to cancel): ")
+            if not key:
+                continue
+        try:
+            if command == 'mic':
+                request = listen(key)
+                show("Heard: " + request)
+                show("Send this transcript to Aurora? [y/N]")
+                if input().lower() != 'y':
+                    continue
+            else:
+                show("What would you like? Example: I make games. Skip Blender.")
+                request = input().strip()
+            if not request:
+                continue
+            reply, proposed = suggest(key, request, current)
+            show("Aurora: " + reply)
+            show("Add: " + (', '.join(sorted(proposed-current)) or 'nothing'))
+            show("Remove: " + (', '.join(sorted(current-proposed)) or 'nothing'))
+            show("Apply suggestion to the checklist? [y/N]")
+            if input().lower() == 'y':
+                current = proposed
+        except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+            key = None
+            show("Aurora couldn't complete that request. Your choices are unchanged. Press Enter.")
+            input()
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (KeyboardInterrupt, EOFError):
+        sys.exit(1)

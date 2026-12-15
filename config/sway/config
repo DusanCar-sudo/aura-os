@@ -18,9 +18,7 @@ tiling_drag_threshold 9
 
 # Aura OS look: monospace everywhere, 1px borders, square corners.
 font pango:JetBrainsMono Nerd Font 11
-# No window title bars: 1px border only. The focused title shows on
-# hover at the top-left of the bar (waybar sway/window). Tabbed and
-# stacked containers still show their titles (sway draws those).
+# The frames drop-in enables titles when window controls are installed.
 # 4px borders = a 4px grab zone for resizing by the edge. Inactive
 # borders are drawn in the background color (invisible), the active
 # one in the accent color (see client.* / aura-os-theme).

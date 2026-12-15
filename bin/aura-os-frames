@@ -1,0 +1,210 @@
+#!/usr/bin/python3
+"""Three title-bar controls for Sway. Leave the rest of each title draggable."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import struct
+import subprocess as sp
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('GtkLayerShell', '0.1')
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell as Layer
+
+WIDTH = 108
+LAYOUTS = [
+    ('◧', 'Left half', (0,0,1,2)), ('◨', 'Right half', (1,0,2,2)),
+    ('⬒', 'Top half', (0,0,2,1)), ('⬓', 'Bottom half', (0,1,2,2)),
+    ('◰', 'Top left', (0,0,1,1)), ('◳', 'Top right', (1,0,2,1)),
+    ('◱', 'Bottom left', (0,1,1,2)), ('◲', 'Bottom right', (1,1,2,2)),
+    ('□', 'Maximize', (0,0,2,2)), ('▥', 'Return to tiling', None),
+]
+
+
+def snap(area, bounds):
+    if bounds is None:
+        return 'floating disable'
+    x, y, w, h = (area[k] for k in ('x','y','width','height'))
+    l, t, r, b = bounds
+    left, top = w*l//2, h*t//2
+    return (f'floating enable, resize set width {w*r//2-left} px height {h*b//2-top} px, '
+            f'move absolute position {x+left} {y+top}')
+
+
+def tree():
+    # Sway does not emit a window event for every frame move or resize.
+    ipc.sendall(struct.pack('=6sII', b'i3-ipc', 0, 4))
+    _, size, _ = struct.unpack('=6sII', ipc.recv(14, socket.MSG_WAITALL))
+    return json.loads(ipc.recv(size, socket.MSG_WAITALL))
+
+
+def leaves(node):
+    if node.get('pid') and node.get('visible'):
+        yield node
+    elif node.get('layout') not in ('tabbed','stacked'):
+        for child in node.get('nodes', []):
+            yield from leaves(child)
+
+
+def frames(root):
+    for output in root['nodes']:
+        if not output.get('current_workspace'):
+            continue
+        for ws in output['nodes']:
+            if ws['name'] != output['current_workspace']:
+                continue
+            above = []
+            windows = [*leaves(ws), *ws['floating_nodes']]
+            if any(w.get('fullscreen_mode') for w in windows):
+                continue
+            for win in reversed(windows):
+                if not win.get('visible'):
+                    continue
+                rect = win['rect']
+                h = win['deco_rect']['height']
+                x, y = rect['x']+rect['width']-WIDTH-2, rect['y']-h
+                covered = any(x < r and x+WIDTH > l and y < b and y+h > t for l,t,r,b in above)
+                if win['border'] == 'normal' and h >= 20 and x > rect['x'] and not covered:
+                    yield win['id'], x, y, h, ws['rect']
+                above.append((rect['x'], y, rect['x']+rect['width'], rect['y']+rect['height']))
+
+
+def action(ident, command):
+    global opened
+    opened = None
+    # Never redirect a stale close/minimize click to the newly focused app.
+    if ident not in bars or not any(i == ident and (x,y,h) == bars[ident][2] for i,x,y,h,_ in frames(tree())):
+        refresh()
+        return
+    if command == 'minimize':
+        sp.run([str(Path(__file__).resolve().with_name('aura-os-minimize')), 'window', str(ident)])
+    else:
+        sp.run(['swaymsg','-q',f'[con_id={ident}] {command}'])
+    refresh()
+
+
+def panel(monitor, x, y):
+    win = Gtk.Window()
+    Layer.init_for_window(win)
+    Layer.set_namespace(win, 'aura-frames')
+    Layer.set_monitor(win, monitor)
+    Layer.set_layer(win, Layer.Layer.TOP)
+    Layer.set_exclusive_zone(win, -1)
+    for edge, offset in ((Layer.Edge.LEFT,x), (Layer.Edge.TOP,y)):
+        Layer.set_anchor(win, edge, True)
+        Layer.set_margin(win, edge, offset)
+    return win
+
+
+def button(text, hint, callback, w, h):
+    btn = Gtk.Button(label=text)
+    btn.set_size_request(w,h)
+    btn.set_tooltip_text(hint)
+    btn.set_can_focus(False)
+    btn.connect('clicked', lambda _: callback())
+    return btn
+
+
+def toggle(ident):
+    global opened
+    opened = None if opened == ident else ident
+    refresh()
+
+
+def controls(ident, monitor, x, y, h, area, expanded):
+    win = panel(monitor,x,y)
+    grid = Gtk.Grid()
+    win.add(grid)
+    grid.attach(button('−','Minimize',lambda: action(ident,'minimize'),36,h),0,0,1,1)
+    grid.attach(button('□','Arrange window',lambda: toggle(ident),36,h),1,0,1,1)
+    close = button('×','Close',lambda: action(ident,'kill'),36,h)
+    close.set_name('close')
+    grid.attach(close,2,0,1,1)
+    win.show_all()
+    if not expanded:
+        return [win]
+    geo = monitor.get_geometry()
+    menu = panel(monitor,max(0,x+WIDTH-300), y+h if y+h+190 < geo.height else max(0,y-190))
+    layout = Gtk.Grid()
+    menu.add(layout)
+    for i,(icon,label,bounds) in enumerate(LAYOUTS):
+        cmd = snap(area,bounds)
+        btn = button(icon+'  '+label,label,lambda c=cmd: action(ident,c),150,38)
+        btn.set_name('choice')
+        layout.attach(btn,i%2,i//2,1,1)
+    def dismiss():
+        if opened == ident and menu.get_visible():
+            toggle(ident)
+        return False
+
+    GLib.timeout_add_seconds(20, dismiss)
+    menu.show_all()
+    return [win,menu]
+
+
+bars = {}
+opened = None
+
+
+def refresh():
+    global opened
+    screen = Gdk.Display.get_default()
+    visible = set()
+    try:
+        root = tree()
+    except (OSError, struct.error, ValueError):
+        Gtk.main_quit()
+        return False
+    if opened and not any(i == opened and (x,y,h) == bars[opened][2] for i,x,y,h,_ in frames(root)):
+        opened = None
+    for ident,x,y,h,area in frames(root):
+        mon = screen.get_monitor_at_point(x+WIDTH//2,y+h//2)
+        geo = mon.get_geometry()
+        if not (geo.x <= x and x+WIDTH <= geo.x+geo.width and geo.y <= y < geo.y+geo.height):
+            continue
+        visible.add(ident)
+        args = mon,x-geo.x,y-geo.y,h,area,opened==ident
+        if ident in bars and bars[ident][0] == args:
+            continue
+        discard(ident)
+        bars[ident] = args,controls(ident,*args),(x,y,h)
+    for ident in bars.keys()-visible:
+        discard(ident)
+    if opened not in visible:
+        opened = None
+    return True
+
+
+def discard(ident):
+    if ident in bars:
+        for window in bars.pop(ident)[1]:
+            window.destroy()
+
+
+if __name__ == '__main__':
+    lock = open(Path(os.environ['XDG_RUNTIME_DIR'])/'aura-frames.lock','w')
+    try:
+        fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit
+    theme = Path.home()/'.config/sway/config.d/50-theme.conf'
+    match = re.search(r'^client.focused\s+(#\w{6})\s+(#\w{6})\s+(#\w{6})',theme.read_text(),re.M) if theme.exists() else None
+    accent,bg,fg = match.groups() if match else ('#8b7cf6','#0e0e14','#c8cad8')
+    css = Gtk.CssProvider()
+    css.load_from_data(f"""
+    window, button {{ background: {bg}; color: {fg}; padding:0; margin:0; border:0;
+      border-radius:0; min-height:0; min-width:0; box-shadow:none; text-shadow:none; font: 18px Sans; }}
+    button#choice {{ font: 14px Sans; }}
+    button:hover {{ background: {accent}; color: #111118; }}
+    button#close:hover {{ background: #c63840; color:white; }}
+    """.encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,800)
+    ipc = socket.socket(socket.AF_UNIX)
+    ipc.connect(os.environ['SWAYSOCK'])
+    refresh()
+    GLib.timeout_add(250,refresh)
+    Gtk.main()

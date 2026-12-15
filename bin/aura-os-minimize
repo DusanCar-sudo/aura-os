@@ -2,6 +2,7 @@
 # aura-os-minimize — minimize a window into the sidebar, click to bring it back.
 #
 #   aura-os-minimize            minimize the focused window (Super+Z)
+#   aura-os-minimize window <con_id>    minimize the clicked title bar
 #   aura-os-minimize label      waybar JSON: the minimized windows, under cpu/ram/gpu
 #   aura-os-minimize restore    bring one back (a picker when there are several)
 #   aura-os-minimize restore <con_id>
@@ -24,8 +25,10 @@ minimized() {   # con_id<TAB>app<TAB>title, oldest first
 }
 
 case "${1:-}" in
-    "")
-        info="$(swaymsg -t get_tree | jq -r '.. | objects | select(.focused? == true) | "\(.id) \(.type) \(.pid // 0)"' | head -n1)"
+    ""|window)
+        target="${2:-0}"
+        [[ $target =~ ^[0-9]+$ ]] || exit 2
+        info="$(swaymsg -t get_tree | jq -r --argjson id "$target" '.. | objects | select(if $id == 0 then .focused? == true else .id? == $id and .visible? == true end) | "\(.id) \(.type) \(.pid // 0)"' | head -n1)"
         read -r id type pid <<<"$info"
         [[ $type == con || $type == floating_con ]] && (( pid > 0 )) || exit 0
         [[ $type == floating_con ]] && echo "$id" >> "$state"

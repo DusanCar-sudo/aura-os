@@ -56,6 +56,7 @@ chown -h "$user:$user" "$cfg/systemd/user/default.target.wants/aura-rclick-scan.
 # ~/.config/aura/sidebar.json; a fresh user starts at 270, a dragged width
 # survives reinstalls
 put "$REPO/config/sway/config.d/86-sidebar-grip.conf" "$cfg/sway/config.d/86-sidebar-grip.conf"
+put "$REPO/config/sway/config.d/87-frames.conf" "$cfg/sway/config.d/87-frames.conf"
 install -d -o "$user" -g "$user" "$cfg/aura"
 if [[ ! -f $cfg/aura/sidebar.json ]]; then
     printf '{ "width": 270 }\n' > "$cfg/aura/sidebar.json"

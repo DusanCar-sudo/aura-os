@@ -13,6 +13,7 @@ fi
 REPO="${REPO_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
 
 packages=(
+    gtk-layer-shell python-gobject gtk3  # Aura window controls
     sway                     # the compositor
     waybar                   # status bar
     wf-recorder              # screen record (top bar toggle)

@@ -62,7 +62,7 @@ cmd_watch() {
                 # The new event precedes layout and reports a zero-sized rectangle.
                 swaymsg -t get_tree | jq -r --argjson id "$id" '
                     .. | objects | select(.id == $id and .type == "floating_con" and .fullscreen_mode == 0)
-                    | [if .border == "csd" then "border pixel 5" else empty end,
+                    | [if .border == "csd" then "border normal 4" else empty end,
                        if .rect.width > 1200 or .rect.height > 840 then
                          "resize set width \([.rect.width,1200]|min) px height \([.rect.height,840]|min) px, move position center"
                        else empty end]
